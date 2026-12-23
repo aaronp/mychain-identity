@@ -1,0 +1,22 @@
+{
+  "name": "@mychain/identity",
+  "private": true,
+  "type": "module",
+  "repository": "https://github.com/aaronp/mychain-identity",
+  "scripts": {
+    "build": "bun build.ts",
+    "start": "bun serve.ts",
+    "dev": "bun run build && bun run start",
+    "test": "bun test",
+    "refresh-sdk": "bun refresh-sdk.ts"
+  },
+  "dependencies": {
+    "@pritzlaff/nano-app": "0.7.1",
+    "@pritzlaff/nano-core": "0.7.1",
+    "revm-wasm": "0.3.1",
+    "typebox": "1.4.9"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

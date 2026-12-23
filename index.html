@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>MyChain · Identity</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#193e33;background:radial-gradient(ellipse at top,#daeae0,#f6f8ef);min-height:100dvh}
+main{display:grid;min-height:100dvh;place-items:center;padding:20px}
+form{width:min(100%,460px);min-width:0;padding:clamp(22px,6vw,38px);border:1px solid #cddfd4;border-radius:24px;background:white;box-shadow:0 16px 52px #194d3010}
+strong{color:#096454;font-size:13px;text-transform:uppercase;letter-spacing:.12em}
+h1{font:600 clamp(30px,6vw,38px) Georgia,serif;letter-spacing:-.03em;margin:14px 0}
+p,small{color:#526a60;overflow-wrap:anywhere}
+label{display:block;font-weight:600;margin-top:16px}
+input,button{padding:13px 16px;font:inherit;border:1px solid #cadfd4;border-radius:12px;color:inherit}
+input{display:block;width:100%;margin:6px 0 10px;font-weight:400;min-width:0}
+input:focus{outline:3px solid #78b9a6}
+button{background:#096454;color:white;cursor:pointer;border:0;font-weight:600;border-radius:24px}
+button:disabled{opacity:.65;cursor:wait}
+form button{width:100%;margin-top:22px}
+[role=alert]{color:#a22b1a;margin-bottom:0}
+[role=alert]:empty,[hidden]{display:none!important}
+#session{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto}
+footer{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));font-size:14px;background:#fff8e7;color:#704309;border-top:1px solid #ecd9ae}
+footer a{color:inherit;font-weight:650;text-underline-offset:3px}
+footer svg{flex:none}
+#workspace{position:relative;min-width:0}
+</style>
+<script type="module" src="/app/identity-main.js"></script>
+</head>
+<body>
+<main>
+<form>
+  <strong>MyChain</strong>
+  <h1>Open your identity</h1>
+  <p>Sign in to manage your profile, contacts and chain access.</p>
+  <label>Identity chain URL<input id="chain" type="url" required placeholder="Paste your chain URL" autocomplete="off"></label>
+  <label>Access code<input id="code" type="password" required autocomplete="off" spellcheck="false"></label>
+  <small>Enter the temporary code sent separately with your invitation. Anyone with the link and code can use this identity. Use a test identity only.</small>
+  <button>Sign in</button>
+  <p role="alert"></p>
+</form>
+</main>
+<div hidden id="session">
+  <div id="workspace"></div>
+  <footer>
+    <svg aria-label="Warning" role="img" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M12 3 1.5 21h21Z M12 10v4 M12 17v.1"/>
+    </svg>
+    <span>Using a seed wallet. <a>Update your key</a></span>
+  </footer>
+</div>
+</body>
+</html>

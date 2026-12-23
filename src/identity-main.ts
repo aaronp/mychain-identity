@@ -1,0 +1,106 @@
+import {
+  type HostUI, openWorkspace, selectionPods, temporaryProvider, CHAIN_ID_RE, NodeError, workerJson,
+  welcomeLink, connectionHints, verifyInvitation, notify, chainWorkspace, tutorialStore, openChain,
+} from '../platform/host'
+import { participantApp } from './participant'
+import { entityBook } from './entity-book'
+import { personalProfile } from './personal-profile'
+
+const form = document.querySelector('form')!
+const field = document.querySelector<HTMLInputElement>('#chain')!
+const code = document.querySelector<HTMLInputElement>('#code')!
+const button = form.querySelector('button')!
+const error = form.querySelector('[role=alert]')!
+const session = document.querySelector<HTMLElement>('#session')!
+const root = document.querySelector<HTMLElement>('#workspace')!
+const clean = new URL(location.href)
+field.value = clean.searchParams.get('chainURL') ?? ''
+// Consume only the explicit invitation fragment, then scrub it before any chain requests.
+let autoSignIn = false
+if (field.value && clean.searchParams.get('join') === '1') {
+  const codes = new URLSearchParams(clean.hash.slice(1)).getAll('code')
+  if (codes.length === 1 && codes[0]) {
+    code.value = codes[0]
+    autoSignIn = true
+  }
+}
+const page = clean.searchParams.get('page')
+clean.search = clean.hash = ''
+if (field.value) clean.searchParams.set('chainURL', field.value)
+if (page && ['profile', 'contacts', 'access', 'keys'].includes(page)) clean.searchParams.set('page', page)
+history.replaceState(null, '', clean)
+if (field.value) code.focus()
+else field.focus()
+
+async function signIn() {
+  const { chainURL } = connectionHints(new URLSearchParams({ chainURL: field.value }))
+  if (!chainURL) throw Error('Use the HTTPS or local chain URL from your invitation.')
+  const { origin: base, pathname } = new URL(chainURL)
+  let id = pathname.split('/')[2]!
+  if (pathname.startsWith('/c/') && !CHAIN_ID_RE.test(id))
+    id = (await workerJson<{ id: string }>(base, 'GET', pathname)).id
+  if (!CHAIN_ID_RE.test(id)) throw Error('Use a welcome chain URL from your invitation.')
+  const invitation = await verifyInvitation(base, id, code.value)
+  const { keys, address, welcome } = invitation
+  code.value = ''
+  const workspace = chainWorkspace(tutorialStore, '/app/revm.wasm', openChain, undefined, keys)
+  workspace.wallets.initial = { id: address, address, provider: temporaryProvider }
+  const ui: HostUI = { notify, signIn: () => location.reload() }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  const handoff = welcomeLink(base, id, local ? 'http://localhost:5174' : 'https://mychain.dev')
+  const app = participantApp(workspace, entityBook(invitation), ui, {
+    handle: welcome.handle, chain: welcome.alias || id, address, handoff: handoff.href,
+  }, personalProfile(invitation))
+  const main = document.querySelector('main')!
+  main.hidden = true
+  session.hidden = false
+  clean.searchParams.set('chainURL', welcome.uri)
+  history.replaceState(null, '', clean)
+  const link = session.querySelector('a')!
+  const keysURL = new URL(clean)
+  keysURL.searchParams.set('page', 'keys')
+  link.href = keysURL.href
+  link.onclick = event => {
+    if (!ui.navigation || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ui.navigation.open('keys')
+  }
+  try {
+    const stop = await openWorkspace(root, app, null, action => {
+      if (action === 'logout') location.reload()
+    }, ui, async host => {
+      const chain = host.runtime('main').get(selectionPods().chain.interface, { pod: 'chain' })
+      await chain.run({ action: 'service', value: welcome.uri })
+    })
+    window.addEventListener('pagehide', () => { void stop(); workspace.close() }, { once: true })
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
+  } catch (e) {
+    workspace.close()
+    session.hidden = true
+    main.hidden = false
+    throw e
+  }
+}
+
+form.onsubmit = async event => {
+  event.preventDefault()
+  if (button.disabled) return
+  error.textContent = ''
+  field.disabled = code.disabled = button.disabled = true
+  button.textContent = 'Opening your identity…'
+  try { await signIn() }
+  catch (e) {
+    error.textContent = e instanceof NodeError && e.status === 403
+      ? 'Check your access code and invitation link. The temporary key may have been replaced.'
+      : e instanceof TypeError && e.message.includes('fetch') ? 'Could not reach this chain. Check the URL and try again.'
+      : e instanceof Error ? e.message : 'Unable to open this identity.'
+  }
+  finally {
+    code.value = ''
+    field.disabled = code.disabled = button.disabled = false
+    button.textContent = 'Sign in'
+    if (session.hidden) code.focus()
+  }
+}
+
+if (autoSignIn) form.requestSubmit()
