@@ -24,10 +24,19 @@ button:disabled{opacity:.65;cursor:wait}
 form button{width:100%;margin-top:22px}
 [role=alert]{color:#a22b1a;margin-bottom:0}
 [role=alert]:empty,[hidden]{display:none!important}
-#session{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto}
-footer{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));font-size:14px;background:#fff8e7;color:#704309;border-top:1px solid #ecd9ae}
+#session{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+footer{display:flex;align-items:center;justify-content:space-between;gap:6px 18px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));font-size:14px;background:#fff8e7;color:#704309;border-top:1px solid #ecd9ae}
 footer a{color:inherit;font-weight:650;text-underline-offset:3px}
 footer svg{flex:none}
+.context,.warning{display:flex;align-items:center;gap:8px}
+.context{min-width:0;flex:1;color:#193e33;font-size:13px}
+#current-user{font-weight:650;max-width:38%;overflow:hidden;text-overflow:ellipsis}
+.context visual-polygon{display:flex;flex:none;width:22px;height:22px}
+#chain-url{padding:0;margin:0;border:0;background:none;font:12px ui-monospace,monospace;text-overflow:ellipsis;width:100%;max-width:86ch}
+#copy-url{display:flex;padding:5px;background:transparent;border-radius:6px;color:inherit}
+#copy-url:hover{background:#193e3310}
+.warning{flex:none}
+@media(max-width:720px){footer{display:grid;grid-template-columns:minmax(0,1fr);font-size:13px}.warning{justify-content:center}}
 #workspace{position:relative;min-width:0}
 </style>
 <script type="module" src="/app/identity-main.js"></script>
@@ -48,10 +57,21 @@ footer svg{flex:none}
 <div hidden id="session">
   <div id="workspace"></div>
   <footer>
+    <div class="context">
+      <span id="current-user"></span>
+      <visual-polygon size="22" aria-hidden="true"></visual-polygon>
+      <input readonly id="chain-url" aria-label="Current chain URL">
+      <button id="copy-url" aria-label="Copy chain URL" title="Copy chain URL">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></svg>
+      </button>
+      <span id="copy-status" role="status"></span>
+    </div>
+    <div class="warning">
     <svg aria-label="Warning" role="img" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
       <path d="M12 3 1.5 21h21Z M12 10v4 M12 17v.1"/>
     </svg>
     <span>Using a seed wallet. <a>Update your key</a></span>
+    </div>
   </footer>
 </div>
 </body>

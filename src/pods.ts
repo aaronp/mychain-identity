@@ -74,3 +74,21 @@ export function identityKeyPod(key?: IdentityKey) {
       return key
     })
 }
+
+const inventory = Type.Object({
+  handle: Type.String(), base: Type.String(), balance: Type.Number(),
+  chains: Type.Array(Type.Object({ id: Type.String(), alias: Type.String(), welcome: Type.Boolean(), ready: Type.Boolean() })),
+})
+export type MyChains = {
+  list(): Promise<Static<typeof inventory>>
+  deploy(name: string): Promise<void>
+}
+
+export function myChainsPod(chains?: MyChains) {
+  return Nano.create('mychain.MyChains')
+    .action('list', inventory, () => chains!.list())
+    .action('deploy', Type.String(), Type.Null(), async name => {
+      await chains!.deploy(name)
+      return null
+    })
+}

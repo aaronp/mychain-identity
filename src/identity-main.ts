@@ -1,3 +1,5 @@
+import 'visual-icons/elements'
+import { myChains } from './my-chains'
 import {
   type HostUI, openWorkspace, selectionPods, temporaryProvider, CHAIN_ID_RE, NodeError, workerJson,
   welcomeLink, connectionHints, verifyInvitation, notify, chainWorkspace, tutorialStore, openChain,
@@ -74,12 +76,32 @@ async function signIn() {
   const handoff = welcomeLink(base, id, local ? 'http://localhost:5174' : 'https://mychain.dev')
   const app = participantApp(workspace, entityBook(invitation), ui, {
     handle: welcome.handle, chain: welcome.alias || id, address, handoff: handoff.href,
-  }, personalProfile(invitation))
+  }, personalProfile(invitation), myChains(invitation))
   const main = document.querySelector('main')!
   main.hidden = true
   session.hidden = false
   clean.searchParams.set('chainURL', welcome.uri)
   history.replaceState(null, '', clean)
+  const user = session.querySelector<HTMLElement>('#current-user')!
+  user.textContent = '@' + welcome.handle
+  user.title = user.textContent + ' · ' + address
+  session.querySelector('visual-polygon')!.setAttribute('value', welcome.id)
+  const urlField = session.querySelector<HTMLInputElement>('#chain-url')!
+  urlField.value = urlField.title = welcome.uri
+  urlField.onclick = () => urlField.select()
+  const status = session.querySelector('#copy-status')!
+  let timer: ReturnType<typeof setTimeout>
+  session.querySelector<HTMLButtonElement>('#copy-url')!.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(welcome.uri)
+      status.textContent = 'Copied'
+    } catch {
+      urlField.select()
+      status.textContent = 'Copy manually'
+    }
+    clearTimeout(timer)
+    timer = setTimeout(() => { status.textContent = '' }, 2000)
+  }
   const link = session.querySelector('a')!
   const keysURL = new URL(clean)
   keysURL.searchParams.set('page', 'keys')

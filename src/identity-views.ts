@@ -1,3 +1,4 @@
+import './chains-view'
 import './identity-contacts'
 import { AvatarInput, avatarSource, type PodTarget, tablePanel, Panel, style } from '../platform/views'
 import { identityKeyPod, personalProfilePod } from './pods'

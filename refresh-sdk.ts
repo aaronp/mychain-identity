@@ -23,3 +23,4 @@ for (const entry of ['host', 'views']) {
   if (!result.success || result.outputs.length !== 1) throw new AggregateError(result.logs, 'Cannot bundle ' + entry)
   await Bun.write(join(import.meta.dir, 'vendor', entry + '.js'), result.outputs[0]!)
 }
+await Bun.write(join(import.meta.dir, 'vendor/chain-list.ts'), Bun.file(join(root, 'packages/site/src/chain-list.ts')))

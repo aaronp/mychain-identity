@@ -5,6 +5,21 @@ The first release uses the access code as the seed for the invited
 chain. Use disposable test identities. Anyone with the link and code can act
 as that participant.
 
+## My chains
+
+Choose **My chains** to see your deploy tokens and hosted chains. Type
+`credentials` to create `laura:credentials` as Laura. Each deployment
+spends one token. Use **Copy URL** for the permanent URL. If interrupted,
+enter the same name in the original browser and choose **Resume**.
+
+The current signer becomes the new chain's administrator. Anyone who knows
+the invitation code can use that key. Changing the key on the welcome
+chain later does not update the separate chain. Use disposable keys.
+
+The host needs the signed personal inventory query. Create a fresh test root
+with the updated Directory and DeployTokens contracts for namespaced aliases
+and deployment by any active member of the identity group.
+
 ## Build independently
 
 Use Bun 1.3.13. No platform checkout or wallet service is required to build.

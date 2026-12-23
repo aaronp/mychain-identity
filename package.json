@@ -14,7 +14,8 @@
     "@pritzlaff/nano-app": "0.7.1",
     "@pritzlaff/nano-core": "0.7.1",
     "revm-wasm": "0.3.1",
-    "typebox": "1.4.9"
+    "typebox": "1.4.9",
+    "visual-icons": "0.2.0"
   },
   "devDependencies": {
     "typescript": "5.9.3"
