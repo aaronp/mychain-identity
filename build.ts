@@ -21,6 +21,7 @@ export async function buildIdentity(site: string) {
     const result = await Bun.build({
       entrypoints: [join(import.meta.dir, 'src', entry + '.ts')], outdir,
       target: 'browser', conditions: ['bun'], minify: true,
+      define: { CREDENTIALS_URL: JSON.stringify(process.env.CREDENTIALS_URL || '') },
       naming: views ? 'views.js' : 'identity-main.js',
       external: views ? ['@pritzlaff/nano-core', 'typebox'] : [],
       plugins: [{

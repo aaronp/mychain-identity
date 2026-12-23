@@ -2,7 +2,7 @@
 // decides which inventory to supply. Never put a signing key into a URL.
 export type ChainRow = { id: string; alias: string; welcome: boolean; ready: boolean }
 
-export function chainList(container: HTMLElement, base: string, chains: ChainRow[]) {
+export function chainList(container: HTMLElement, base: string, chains: ChainRow[], action?: (chain: ChainRow, url: string) => HTMLElement | undefined) {
   container.replaceChildren()
   for (const chain of chains) {
     const row = document.createElement('article')
@@ -13,7 +13,7 @@ export function chainList(container: HTMLElement, base: string, chains: ChainRow
     title.textContent = chain.alias || chain.id
     const kind = document.createElement('small')
     kind.style.cssText = 'display:block;opacity:.75;margin-top:3px'
-    kind.textContent = (chain.welcome ? 'Welcome chain' : 'Personal chain') + (chain.ready ? '' : ' · Reserved')
+    kind.textContent = chain.ready ? '' : 'Reserved'
     label.append(title, kind)
     const icon = document.createElement('visual-polygon')
     icon.setAttribute('aria-hidden', 'true')
@@ -43,6 +43,8 @@ export function chainList(container: HTMLElement, base: string, chains: ChainRow
           field.select()
         }
       }
+      const extra = action?.(chain, url)
+      if (extra) row.append(extra)
       row.append(copy)
     }
     container.append(row)

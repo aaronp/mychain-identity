@@ -3,6 +3,7 @@ import { Panel, style, type PodTarget } from '../platform/views'
 import { chainList } from '../vendor/chain-list'
 import { myChainsPod } from './pods'
 
+declare const CREDENTIALS_URL: string
 const api = myChainsPod().interface
 customElements.define('identity-chains', class extends Panel {
   bind({ app, runtime, pod }: PodTarget) {
@@ -55,7 +56,19 @@ customElements.define('identity-chains', class extends Panel {
         state = await client.list()
         this.el('#balance').textContent = state.balance + (state.balance === 1 ? ' deploy token' : ' deploy tokens') + ' available'
         this.el('label span').textContent = state.handle + ':'
-        chainList(this.el('#list'), state.base, state.chains)
+        const identity = state.chains.find(chain => chain.welcome)
+        chainList(this.el('#list'), state.base, state.chains, (chain, uri) => {
+          if (!CREDENTIALS_URL) return
+          const url = new URL(CREDENTIALS_URL)
+          url.searchParams.set('chainURL', uri)
+          if (identity && identity.id !== chain.id) url.searchParams.set('identityId', identity.id)
+          const link = document.createElement('a')
+          link.href = url.href
+          link.target = '_blank'
+          link.rel = 'noreferrer'
+          link.textContent = 'Open Credentials ↗'
+          return link
+        })
         sync()
       } catch (e) {
         error.textContent = String(e)
