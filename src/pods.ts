@@ -92,3 +92,14 @@ export function myChainsPod(chains?: MyChains) {
       return null
     })
 }
+
+// The frame can request a window of the signed-in chain only.
+const historyWindow = Type.Object({
+  id: Type.String(), name: Type.String(), height: Type.Number(), records: Type.Array(Type.Unknown()),
+  profileTx: Type.String(),
+})
+export type HistoryReader = (after: number) => Promise<Static<typeof historyWindow>>
+export function historyPod(read?: HistoryReader) {
+  return Nano.create('mychain.IdentityHistory')
+    .action('window', Type.Integer({ minimum: 0 }), historyWindow, after => read!(after))
+}

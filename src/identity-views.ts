@@ -1,4 +1,5 @@
 import './chains-view'
+import './explorer-view'
 import './identity-contacts'
 import { AvatarInput, avatarSource, type PodTarget, tablePanel, Panel, style } from '../platform/views'
 import { identityKeyPod, personalProfilePod } from './pods'
@@ -59,6 +60,7 @@ customElements.define('identity-profile', class extends Panel {
         <h2>Signing key</h2><small>Current wallet address</small><code></code>
         <label><input type="checkbox" id="public">Publish my public key</label>
         <p>This lets others verify signatures using your public DID document.</p>
+        <p>Your profile and contacts are saved on your identity chain.</p>
         <div class="row"><button>Save profile</button><span role="status"></span></div>
         <p role="alert"></p>
         <div id="share" hidden>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Chain Explorer</title>
+<link rel="stylesheet" href="/explorer.css">
+<style>
+body{font:14px system-ui;background:white}
+nav{display:flex;gap:6px;overflow:auto;background:white;padding:12px 18px;border-bottom:1px solid #dde4e1}
+nav button{border-radius:8px;padding:8px 12px;border:0;background:transparent;color:#43534e;white-space:nowrap;font-weight:600}
+nav button[aria-pressed=true]{background:#e3f4ef;color:#095f51}
+#timeline{flex-wrap:wrap;padding:12px 20px}
+.stage{min-height:540px}.view{min-height:calc(100dvh - 105px)}
+#data{overflow:auto}.side{overflow:auto;max-height:calc(100dvh - 105px)}
+#copy{display:none}#cursor{min-width:80px}
+@media(max-width:720px){nav{padding:8px}#timeline{gap:8px;padding:10px}.view{display:block}.side{max-height:none}.stage{min-height:470px}}
+</style>
+<script defer src="/explorer.js"></script>
+</head><body>
+<nav aria-label="Explorer views">
+<button data-mode="table">Blocks</button><button data-mode="stream">Events</button>
+<button data-mode="helix">Helix</button><button data-mode="constellation">Constellation</button><button data-mode="city">City</button>
+</nav>
+<div id="timeline" hidden>
+    <details id="filters">
+      <summary id="filterLabel">All contracts</summary>
+      <div class="options">
+        <button type="button" class="btn" id="clearFilters">Show all</button>
+        <div id="choices"></div>
+      </div>
+    </details>
+    <input type="range" id="cursor" min="1" aria-label="History block">
+    <output id="cursorLabel" class="mono" for="cursor"></output>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <main>
+    <div class="view">
+      <section class="stage">
+        <div class="intro">
+          <p class="eyebrow" id="eyebrow"></p>
+          <h1></h1>
+          <p class="lede"></p>
+        </div>
+        <div id="scene">
+          <canvas id="cv-helix" tabindex="0" aria-label="Block helix. Drag to rotate, scroll along the chain, use arrow keys or plus and minus."></canvas>
+          <canvas id="map" hidden></canvas>
+          <div class="htip mono" id="helixTip" hidden></div>
+        </div>
+        <div class="hctl min" hidden id="helixCtl">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="mono grow" id="helixPos" style="font-size:12px"></span>
+            <button type="button" class="btn" id="helixLive" style="white-space:nowrap" hidden>Back to latest</button>
+            <button type="button" class="iconbtn" id="hSettingsBtn" aria-expanded="false" aria-controls="hSettingsBody" aria-label="Show view settings" title="View settings">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+          <div id="hSettingsBody" class="hset">
+            <label class="rng">Zoom <input type="range" id="hZoom" min="0" max="100" step="1"></label>
+            <label class="rng">Spacing <input type="range" id="hSpacing" min="0" max="100" step="1"></label>
+            <label class="chk"><input type="checkbox" id="hSpin" checked> Auto-rotate<span class="muted" id="hSpinNote" style="font-size:12px"></span></label>
+            <div class="hsep">Blocks</div>
+            <label class="rng">Shape <select id="hShape"><option value="slab">Slab</option><option value="rounded">Rounded slab</option><option value="cube">Cube</option><option value="disc">Coin</option><option value="hex">Hex prism</option><option value="orb">Orb</option></select></label>
+            <label class="rng">Finish <select id="hFinish"><option value="matte">Matte</option><option value="glossy">Glossy</option><option value="toon">Toon</option></select></label>
+            <p class="muted">Drag to rotate · scroll to travel · click to inspect · double-click to zoom.</p>
+          </div>
+        </div>
+        <div id="data" hidden></div>
+        <div id="studio" hidden></div>
+        <div id="stats" class="stats"></div>
+      </section>
+      <aside class="side" aria-label="Chain activity">
+        <section><h2 class="h2">Contract activity</h2><div id="contracts"></div></section>
+        <section><h2 class="h2">Blocks</h2><div id="recent"></div></section>
+      </aside>
+    </div>
+    <aside id="details" hidden aria-label="Block details">
+      <div class="actions">
+        <strong id="pin" class="mono"></strong>
+        <button class="btn" id="older">Older</button>
+        <button class="btn" id="newer">Newer</button>
+        <button class="btn" id="copy">Copy block link</button>
+        <button class="btn" id="close" aria-label="Close details">✕</button>
+      </div>
+      <div id="content"></div>
+    </aside>
+  </main>
+</body></html>

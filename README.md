@@ -122,12 +122,15 @@ and prior versions of the book.** Earlier name-only replicas remain separate.
 
 ## Personal profiles
 
-The invitation's root EntityInstaller creates a Profile for each participant.
-The Profile's own key group controls edits. The welcome chain identifies
-the account, and chain administrators do not inherit profile access. Opening
-the editor makes no writes. Editing an older chain-wide display asks before
-closing that public card and moving its display to the owner's Profile.
-Those two operations are on separate chains.
+Identity saves the personal Profile on the welcome chain. Its rotating
+administrator group controls the contract registered as `identity-profile`.
+Opening the editor makes no writes. Until the first save, Identity reads the
+existing directory record or legacy display. Saving closes any linked legacy
+public card and installs the personal contract if needed. These are separate
+transactions. Subsequent edits take one transaction each.
+
+The host resolves usernames through the root and serves only opted-in fields
+from the corresponding welcome chain. Old root records remain in history.
 
 For a participant named Laura, the chain host serves these public resources.
 
@@ -165,6 +168,16 @@ installs an EntityContacts contract owned by the signing address. Wallet migrati
 will need to account for that owner as well as the chain administrator group.
 This workspace does not yet rotate keys or issue credentials.
 
+## Explorer
+
+Explorer opens the signed-in welcome chain with the current wallet. It checks
+for new blocks every three seconds while visible and displays the latest 100.
+Choose a transaction to inspect its receipt, or switch to Events, Helix,
+Constellation or City. The sandboxed viewer receives block records only.
+
+Profile saves and contact edits both appear in the welcome chain’s Explorer.
+It also shows the latest profile transaction hash from this session.
+
 ## Platform integration
 
 In `src/participant.ts`, `workspaceControls: false` hides Nano’s layout
@@ -178,6 +191,7 @@ include platform code that is not published on npm. The entry points in
 `platform/` are only used to refresh the snapshots.
 
 To update the libraries, run `bun run refresh-sdk` from this repo under
-`workspace/identity` after preparing the platform as above. Review and
-commit the two generated files together. Run `make e2e-identity` from the
+`workspace/identity` after preparing the platform and its sibling
+`workspace/local` checkout. This also refreshes the bundled Explorer assets
+from Local. Review and commit the generated files together. Run `make e2e-identity` from the
 platform root to test onboarding and the workspace against a local host.

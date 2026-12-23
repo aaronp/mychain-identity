@@ -16,6 +16,8 @@ test('the standalone build serves invitations at both entry paths', async () => 
       expect(await read('index.html').text()).toContain('href="/' + icon + '"')
       expect(await read(icon).bytes()).toEqual(await Bun.file(join(import.meta.dir, icon)).bytes())
     }
+    for (const file of ['explorer.html', 'explorer.css', 'explorer.js'])
+      expect(read(file).size).toBeGreaterThan(0)
     expect(await read('CNAME').text()).toBe('use.mychain.dev\n')
     expect(await read('.nojekyll').exists()).toBe(true)
     for (const file of ['identity-main.js', 'views.js', 'nano/main.js', 'nano/workspace.js', 'revm.wasm'])

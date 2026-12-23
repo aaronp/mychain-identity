@@ -24,3 +24,7 @@ for (const entry of ['host', 'views']) {
   await Bun.write(join(import.meta.dir, 'vendor', entry + '.js'), result.outputs[0]!)
 }
 await Bun.write(join(import.meta.dir, 'vendor/chain-list.ts'), Bun.file(join(root, 'packages/site/src/chain-list.ts')))
+
+// Snapshot the same sandboxed, read-only viewer as Local for standalone builds.
+const { buildExplorer } = await import(join(root, 'workspace/local/build.ts'))
+await buildExplorer(join(import.meta.dir, 'vendor/explorer'))

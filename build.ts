@@ -7,6 +7,8 @@ export async function buildIdentity(site: string) {
   const outdir = join(site, 'app')
   await mkdir(outdir, { recursive: true })
   await workspaceAssets(outdir)
+  for (const asset of ['explorer.html', 'explorer.js', 'explorer.css'])
+    await cp(join(import.meta.dir, 'vendor/explorer', asset), join(site, asset))
   for (const icon of ['favicon.ico', 'apple-touch-icon.png'])
     await cp(join(import.meta.dir, icon), join(site, icon))
   const html = join(import.meta.dir, 'index.html')
