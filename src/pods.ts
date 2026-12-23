@@ -1,23 +1,25 @@
 import { Nano } from '@pritzlaff/nano-core'
 import { Type, type Static } from 'typebox'
 
-const contact = Type.Object({ handle: Type.String(), entity: Type.String(), parent: Type.String() })
+const contact = Type.Object({
+  entity: Type.String(), name: Type.String(), kind: Type.Number(), details: Type.String(),
+  parent: Type.String(), children: Type.Array(Type.String()),
+})
 const network = Type.Object({
   self: contact, contacts: Type.Array(contact), links: Type.Array(Type.Object({ a: Type.String(), b: Type.String() })),
   legacy: Type.Array(Type.String()),
 })
 const editContact = Type.Object({
-  action: Type.Union([Type.Literal('add'), Type.Literal('move'), Type.Literal('connect'),
+  action: Type.Union([Type.Literal('add'), Type.Literal('update'), Type.Literal('move'), Type.Literal('connect'),
     Type.Literal('disconnect'), Type.Literal('remove'), Type.Literal('removeLegacy')]),
   target: Type.String(), other: Type.String(),
+  fields: Type.Optional(Type.Object({ name: Type.String(), kind: Type.Number(), details: Type.String() })),
 })
-const resources = Type.Object({ avatar: Type.String(), did: Type.String() })
 export type ContactNetwork = Static<typeof network>
 export type ContactEdit = Static<typeof editContact>
 export type AddressBook = {
   list(): Promise<ContactNetwork>
   edit(change: ContactEdit): Promise<void>
-  resources(handle: string, entity: string): Promise<Static<typeof resources>>
 }
 
 export function addressBookPod(book?: AddressBook) {
@@ -28,8 +30,6 @@ export function addressBookPod(book?: AddressBook) {
   return Nano.create('mychain.AddressBook')
     .emit('changed', Type.Null())
     .action('list', network, () => current().list())
-    .action('resources', Type.Object({ handle: Type.String(), entity: Type.String() }), resources,
-      ({ handle, entity }) => current().resources(handle, entity))
     .action('edit', editContact, Type.Null(), async (change, { publish }) => {
       await current().edit(change)
       await publish('changed', null)

@@ -1,25 +1,48 @@
+import { editor } from './contact-editor'
 import { addressBookPod, type ContactEdit, type ContactNetwork } from './pods'
 import { type PodTarget, zeroAddress, Panel, style, mountNetwork, type NetworkData } from '../platform/views'
 
+import { kinds, parseCard, webDID, type Card } from './contact-card'
+
 const api = addressBookPod().interface
 type Person = ContactNetwork['self']
-const label = (row: Person) => '@' + row.handle
-const parent = (row: Person, self: Person) => row.parent === zeroAddress ? self.entity : row.parent
+function card(row: Person) {
+  try { return parseCard(row.details) } catch { return {} }
+}
+function label(row: Person) {
+  const { handle, nickname } = card(row)
+  const title = nickname ? row.name + ' (' + nickname + ')' : row.name
+  return handle ? title + ' · @' + handle : title
+}
 
-function graph({ self, contacts, links }: ContactNetwork, photos: Map<string, string>): NetworkData {
-  const edges = new Map<string, NetworkData['edges'][number]>()
-  function connect(from: string, to: string) {
-    edges.set([from, to].sort().join('/'), { from, to, kind: 'association' })
+function graph({ self, contacts, links }: ContactNetwork): NetworkData {
+  const entries = [self, ...contacts]
+  const edges: NetworkData['edges'][number][] = links.map(({ a, b }) => ({ from: a, to: b, kind: 'association' }))
+  for (const row of entries) {
+    for (const child of row.children)
+      edges.push({ from: row.entity, to: child, kind: row.kind === 1 ? 'membership' : 'association' })
   }
-  for (const row of contacts) connect(parent(row, self), row.entity)
-  for (const { a, b } of links) connect(a, b)
   return {
-    rootId: self.entity, edges: [...edges.values()],
-    nodes: [self, ...contacts].map(row => ({
-      id: row.entity, name: label(row) + (row === self ? ' (you)' : ''), kind: 'person',
-      parentId: row === self ? null : parent(row, self), avatar: photos.get(row.entity),
+    rootId: self.entity, edges,
+    nodes: entries.map(row => ({
+      id: row.entity, name: label(row) + (row === self ? ' (you)' : ''), kind: kinds[row.kind]!,
+      parentId: row === self ? null : row.parent === zeroAddress ? self.entity : row.parent,
+      avatar: card(row).pictureURL || undefined,
     })),
   }
+}
+
+const fields = ['profileURL', 'pictureURL', 'didURL', 'handle', 'nickname', 'notes'] as const
+function readFields(form: HTMLFormElement) {
+  const data = new FormData(form)
+  const value = (key: string) => String(data.get(key) ?? '').trim()
+  const details: Card = {}
+  for (const key of fields) if (value(key)) details[key] = value(key)
+  if (value('extra')) {
+    try { details.extra = JSON.parse(value('extra')) }
+    catch { throw Error('Enter a valid JSON object in Additional details.') }
+  }
+  return { name: value('name'), kind: form.querySelector<HTMLSelectElement>('select[name=kind]')!.selectedIndex, details: JSON.stringify(details) }
 }
 
 customElements.define('mychain-address-book', class extends Panel {
@@ -32,157 +55,217 @@ customElements.define('mychain-address-book', class extends Panel {
 
   bind({ app, runtime, pod }: PodTarget) {
     const client = app.runtime(runtime).get(api, { pod })
-    this.root.innerHTML = style + `<style>
-      main{max-width:1220px;margin:auto;padding:clamp(12px,2vw,26px)}
-      header,form,#person,.actions,#resources,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-      header,article{justify-content:space-between}h1{font-size:28px;margin:0}
-      button{background:#096454}button.secondary{color:inherit}button.remove{color:#ad3524}
-      form{margin:12px 0}input{flex:1 1 140px;min-width:0}select{min-width:0;max-width:200px}
-      #graph{height:clamp(515px,72dvh,760px);border:1px solid #8995aa44;border-radius:14px;overflow:hidden}
-      #person{margin-top:12px}#person div{min-width:0}#person strong{font-size:18px}
-      #person img{border-radius:50%;object-fit:cover}#resources{margin:6px 0}
-      a{color:inherit;text-underline-offset:3px;font-weight:550}
-      .actions{margin:8px 0}.actions label{margin:0}#legacy{margin-top:20px}
-      @container(max-width:460px){
-        form{display:grid;grid-template-columns:minmax(0,1fr) auto}
-        input{grid-column:1/-1;width:100%}form select{width:100%;max-width:none}
-      }
-      #empty{padding:32px 16px;text-align:center;border:1px dashed #8995aa77;border-radius:14px}
-    </style><main>
-      <header><h1>Contacts</h1><small id="count"></small></header>
-      <form><input aria-label="Username" placeholder="@username" required maxlength="33" autocapitalize="none" autocomplete="off">
-        <select aria-label="Add under"></select><button>Add contact</button></form>
-      <p>Use a username on this host. Relationships are saved on your chain and visible to its readers.</p>
-      <p role="alert"></p><p id="empty">Loading contacts…</p>
-      <div id="graph" hidden></div>
-      <div id="selected" hidden>
-        <div id="person"><img alt="" width="48" height="48" hidden><div><strong></strong><code></code></div></div>
-        <div id="resources" aria-live="polite"></div>
-        <div id="manage">
-          <div class="actions"><label>Parent <select id="parent"></select></label><button id="move">Move</button>
-            <button id="remove" class="secondary remove">Remove</button></div>
-          <div class="actions" id="relationships"><select aria-label="Related contact"></select><button id="relate" class="secondary"></button></div>
-        </div>
-      </div>
-      <section id="legacy" hidden><h2>Earlier contacts</h2><p>These names have no verified Entity. Add a username above to include someone in your network.</p><div></div></section>
-    </main>`
+    this.root.innerHTML = style + editor
+    const dialog = this.el<HTMLDialogElement>('dialog')
     const form = this.el<HTMLFormElement>('form')
-    const input = this.el<HTMLInputElement>('input')
-    const under = this.el<HTMLSelectElement>('form select')
-    const error = this.el('[role=alert]')
     const stage = this.el('#graph')
-    const photos = new Map<string, string>()
+    const toolbar = this.el('header')
+    const error = this.el('dialog [role=alert]')
+    const message = this.el('#message')
+    const name = this.el<HTMLInputElement>('[name=name]')
+    const kind = this.el<HTMLSelectElement>('[name=kind]')
+    const parents = this.el<HTMLSelectElement>('#parent')
+    const related = this.el<HTMLSelectElement>('#related')
+    const save = this.el<HTMLButtonElement>('#save')
+    const edit = this.el('#edit')
+    const tabs = [...form.querySelectorAll<HTMLButtonElement>('nav button')]
     let rows: ContactNetwork
     let focus = ''
+    let current: Person | undefined
     let busy = false
-    let selection = 0
-    const edit = async (action: ContactEdit['action'], target: string, other: string = zeroAddress) => {
-      if (busy) return
-      busy = true
-      error.textContent = ''
-      form.inert = this.el('#manage').inert = this.el('#legacy').inert = true
-      try {
-        await client.edit({ action, target, other })
-        if (action === 'add') input.value = ''
-      } catch (e) { error.textContent = e instanceof Error ? e.message : String(e) }
-      finally { busy = form.inert = this.el('#manage').inert = this.el('#legacy').inert = false }
+    let dirty = false
+    toolbar.inert = true
+
+    function section(id: string) {
+      for (const tab of tabs) {
+        const target = tab.getAttribute('aria-controls')!
+        tab.setAttribute('aria-pressed', String(id === target))
+        form.querySelector<HTMLElement>('#' + target)!.hidden = id !== target
+        if (id === target) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
     }
-    form.onsubmit = event => { event.preventDefault(); void edit('add', input.value, under.value) }
-    const render = () => this.network?.render(graph(rows, photos), focus)
-    const show = (id: string) => {
+    for (const tab of tabs) tab.onclick = () => section(tab.getAttribute('aria-controls')!)
+    const discard = () => !busy && (!dirty || confirm('Discard your unsaved changes?'))
+    dialog.oncancel = event => { if (!discard()) event.preventDefault() }
+    this.el('#close').onclick = () => { if (discard()) dialog.close() }
+    this.el('#focus').onclick = () => {
+      if (!discard()) return
+      dialog.close()
+      this.network?.focusGraph()
+    }
+    form.oninput = event => {
+      if (event.target !== related) dirty = true
       error.textContent = ''
-      const { self, contacts, links } = rows
-      const person = contacts.find(row => row.entity === id) ?? self
-      focus = person.entity
-      render()
-      const version = ++selection
-      this.el('#person strong').textContent = label(person)
-      this.el('code').textContent = focus
-      const image = this.el<HTMLImageElement>('img')
-      image.hidden = true
+    }
+    const select = (id: string) => {
+      const person = rows.contacts.find(row => row.entity === id)
+      focus = person?.entity ?? rows.self.entity
+      edit.hidden = !person
+      this.network?.render(graph(rows), focus)
+      return person
+    }
+    const option = (row: Person) => new Option(label(row), row.entity)
+    const open = (person?: Person, type = 0, parent: string = zeroAddress) => {
+      if (busy) return
+      current = person
+      form.reset()
+      error.textContent = message.textContent = ''
+      dirty = false
+      const creating = !person
+      const info = person ? card(person) : {}
+      const title = person?.name ?? (type === 1 ? 'New group' : 'New contact')
+      this.el('#title').textContent = title
+      name.value = person?.name ?? ''
+      name.placeholder = creating ? 'Name, @username or profile URL' : 'Name'
+      kind.selectedIndex = person?.kind ?? type
+      const updateKind = () => { this.el('#kind').textContent = kind.value }
+      kind.onchange = updateKind
+      updateKind()
+      const badge = this.el('#badge')
+      badge.textContent = creating ? '+' : title.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()
+      if (info.pictureURL) {
+        const image = new Image()
+        image.referrerPolicy = 'no-referrer'
+        image.alt = ''
+        image.onload = () => { if (current === person) badge.replaceChildren(image) }
+        image.src = info.pictureURL
+      }
+      for (const key of fields) this.el<HTMLInputElement>('[name=' + key + ']').value = info[key] ?? ''
+      this.el<HTMLTextAreaElement>('#extra').value = info.extra ? JSON.stringify(info.extra, null, 2) : ''
+      this.el('#hint').hidden = !creating
+      this.el('#identifier').textContent = person?.entity ?? ''
+      for (const selector of ['#remove','#focus','#family','#identifier','[aria-controls=connections]'])
+        this.el(selector).hidden = creating
+      save.textContent = creating ? 'Create' : 'Save changes'
       const resources = this.el('#resources')
-      resources.textContent = 'Checking public links…'
-      void client.resources({ handle: person.handle, entity: focus }).then(({ avatar, did }) => {
-        if (version !== selection || !stage.isConnected) return
-        resources.textContent = avatar || did ? '' : 'No public avatar or signing key.'
-        for (const [title, href] of [['Avatar', avatar], ['DID & public keys', did]] as const) {
-          if (!href) continue
-          const link = document.createElement('a')
-          link.textContent = title + ' ↗'
-          link.href = href
-          link.target = '_blank'
-          link.rel = 'noreferrer'
-          resources.append(link)
-        }
-        if (avatar) {
-          image.referrerPolicy = 'no-referrer'
-          image.src = avatar
-          image.hidden = false
-          photos.set(person.entity, avatar)
-        } else photos.delete(person.entity)
-        render()
-      }).catch(() => { if (version === selection) resources.textContent = 'Directory links unavailable.' })
-      this.el('#manage').hidden = person === self
-      if (person === self) return
-      const others = contacts.filter(row => row !== person)
-      const parents = this.el<HTMLSelectElement>('#parent')
-      const descendants = new Set([focus])
-      let size = 0
-      while (size !== descendants.size) {
-        size = descendants.size
-        for (const row of others) if (descendants.has(row.parent)) descendants.add(row.entity)
+      resources.replaceChildren()
+      for (const [title, href] of [['Profile', info.profileURL], ['Avatar', info.pictureURL], ['DID & public keys', info.didURL]] as const) {
+        if (!href) continue
+        const link = document.createElement('a')
+        link.textContent = title + ' ↗'
+        link.href = href
+        link.target = '_blank'
+        link.rel = 'noreferrer'
+        resources.append(link)
       }
+      if (info.didURL && webDID(info.didURL)) {
+        const did = document.createElement('code')
+        did.textContent = webDID(info.didURL)
+        resources.append(did)
+      }
+      const others = rows.contacts.filter(row => row.entity !== person?.entity)
+      const descendants = new Set(person ? [person.entity] : [])
+      const children = new Map(rows.contacts.map(row => [row.entity, row.children]))
+      for (const id of descendants) for (const child of children.get(id) ?? []) descendants.add(child)
       parents.replaceChildren(new Option('You', zeroAddress), ...others.filter(row => !descendants.has(row.entity)).map(option))
-      parents.value = person.parent
-      this.el('#move').onclick = () => void edit('move', person.entity, parents.value)
-      this.el('#remove').onclick = () => {
-        if (others.some(row => row.parent === person.entity)) {
-          error.textContent = 'Move this person’s children before removing them.'
-          return
-        }
-        if (confirm('Remove ' + label(person) + ' and their links from your contacts?')) void edit('remove', person.entity)
+      parents.value = person?.parent ?? parent
+      if (person) {
+        this.el('#children').replaceChildren(...others.filter(row => row.parent === person.entity).map(row => {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'secondary'
+          button.textContent = label(row)
+          button.onclick = () => { if (discard()) open(select(row.entity)) }
+          return button
+        }))
+        if (!person.children.length) this.el('#children').textContent = 'No children yet.'
+        this.el('#child').onclick = () => { if (discard()) open(undefined, 0, person.entity) }
+        relationships(person)
       }
-      const related = this.el<HTMLSelectElement>('#relationships select')
-      const relate = this.el<HTMLButtonElement>('#relate')
-      const connected = (id: string) => links.some(({ a, b }) =>
+      section('overview')
+      if (!dialog.open) dialog.showModal()
+      if (creating) name.focus()
+      else this.el('#close').focus()
+    }
+    const relationships = (person: Person) => {
+      const connected = (id: string) => rows.links.some(({ a, b }) =>
         (a === person.entity && b === id) || (b === person.entity && a === id))
-      const peers = others.filter(row =>
-        (row.parent !== person.entity && row.entity !== person.parent) || connected(row.entity))
+      const peers = rows.contacts.filter(row => row.entity !== person.entity &&
+        ((row.parent !== person.entity && row.entity !== person.parent) || connected(row.entity)))
       this.el('#relationships').hidden = !peers.length
+      this.el('#empty').hidden = !!peers.length
+      const last = related.value
       related.replaceChildren(...peers.map(option))
+      if (peers.some(row => row.entity === last)) related.value = last
+      const relate = this.el('#relate')
       const sync = () => {
         const linked = connected(related.value)
         relate.textContent = linked ? 'Unlink contacts' : 'Link contacts'
-        relate.onclick = () => void edit(linked ? 'disconnect' : 'connect', person.entity, related.value)
+        relate.onclick = () => void write({ action: linked ? 'disconnect' : 'connect', target: person.entity, other: related.value })
       }
       related.onchange = sync
       sync()
     }
-    const option = (row: Person) => new Option(label(row), row.entity)
-    this.network = mountNetwork(stage, show)
-    form.inert = true
+    const write = async (change: ContactEdit) => {
+      if (busy) return
+      busy = toolbar.inert = form.inert = stage.inert = this.el('#legacy').inert = true
+      error.textContent = message.textContent = ''
+      const text = save.textContent
+      save.textContent = 'Saving…'
+      try {
+        await client.edit(change)
+        if (['add','update','remove'].includes(change.action)) dialog.close()
+      } catch (e) {
+        const alert = dialog.open ? error : message
+        alert.textContent = e instanceof Error ? e.message : String(e)
+      } finally {
+        busy = toolbar.inert = form.inert = stage.inert = this.el('#legacy').inert = false
+        save.textContent = text
+      }
+    }
+    form.onsubmit = event => {
+      event.preventDefault()
+      const invalid = form.querySelector<HTMLInputElement>('input:invalid')
+      if (invalid || !name.value.trim()) {
+        const input = invalid ?? name
+        section(input.closest('section')!.id)
+        input.focus()
+        error.textContent = invalid?.validationMessage || 'Enter a name.'
+        return
+      }
+      try {
+        void write({ action: current ? 'update' : 'add', target: current?.entity ?? '', other: parents.value, fields: readFields(form) })
+      } catch (e) {
+        section('details')
+        error.textContent = e instanceof Error ? e.message : String(e)
+      }
+    }
+    this.el('#remove').onclick = () => {
+      if (!current) return
+      if (current.children.length) {
+        section('hierarchy')
+        error.textContent = 'Move the children before deleting this contact.'
+        return
+      }
+      if (confirm('Delete ' + label(current) + ' and their links from your contacts?'))
+        void write({ action: 'remove', target: current.entity, other: zeroAddress })
+    }
+    this.el('#group').onclick = () => open(undefined, 1)
+    this.el('#add').onclick = () => open()
+    edit.onclick = () => open(select(focus))
+    this.network = mountNetwork(stage, (id, browse) => {
+      const person = select(id)
+      if (person && !browse) open(person)
+    })
     return { changed: () => client.changed(), update: async () => {
       const next = await client.list()
       if (!stage.isConnected) return
       const added = rows && next.contacts.find(row => !rows.contacts.some(old => old.entity === row.entity))
       rows = next
       const count = rows.contacts.length
-      this.el('#count').textContent = count + (count === 1 ? ' contact' : ' contacts')
-      under.replaceChildren(new Option('Under you', zeroAddress), ...rows.contacts.map(option))
-      form.inert = busy
-      this.el('#empty').textContent = count ? '' : 'Your address book is empty. Add your first contact above.'
-      this.el('#empty').hidden = !!count
-      stage.hidden = this.el('#selected').hidden = !count
-      if (count) show(added?.entity ?? focus)
-      else { selection++; focus = '' }
+      const groups = rows.contacts.filter(row => row.kind === 1).length
+      this.el('#count').textContent = count + (count === 1 ? ' contact' : ' contacts') + ' · ' + groups + (groups === 1 ? ' group' : ' groups')
+      toolbar.inert = busy
+      select(added?.entity ?? focus)
+      if (dialog.open && current) relationships(current)
       this.el('#legacy').hidden = !rows.legacy.length
       this.el('#legacy div').replaceChildren(...rows.legacy.map(name => {
         const row = document.createElement('article')
         row.textContent = name
         const remove = document.createElement('button')
-        remove.className = 'secondary remove'
+        remove.className = 'secondary'
         remove.textContent = 'Remove'
-        remove.onclick = () => { if (confirm('Remove ' + name + '?')) void edit('removeLegacy', name) }
+        remove.onclick = () => { if (confirm('Remove ' + name + '?')) void write({action:'removeLegacy', target:name, other:zeroAddress}) }
         row.append(remove)
         return row
       }))

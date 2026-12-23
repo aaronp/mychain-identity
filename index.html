@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>MyChain · Identity</title>
@@ -36,9 +38,9 @@ footer svg{flex:none}
   <strong>MyChain</strong>
   <h1>Open your identity</h1>
   <p>Sign in to manage your profile, contacts and chain access.</p>
-  <label>Identity chain URL<input id="chain" type="url" required placeholder="Paste your chain URL" autocomplete="off"></label>
+  <label>Identity chain URL or invitation link<input id="chain" spellcheck="false" type="url" required placeholder="Paste your chain URL or invitation link" autocomplete="off"></label>
   <label>Access code<input id="code" type="password" required autocomplete="off" spellcheck="false"></label>
-  <small>Enter the temporary code sent separately with your invitation. Anyone with the link and code can use this identity. Use a test identity only.</small>
+  <small>Enter the seed or passphrase set for this identity. Anyone with the link and code can use this identity. Use a test identity only.</small>
   <button>Sign in</button>
   <p role="alert"></p>
 </form>

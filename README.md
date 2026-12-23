@@ -1,7 +1,7 @@
 # MyChain Identity
 
 Identity is the personal workspace for a participant invited by [Admin](https://admin.mychain.dev).
-The first release uses the temporary access code as the seed for the invited
+The first release uses the access code as the seed for the invited
 chain. Use disposable test identities. Anyone with the link and code can act
 as that participant.
 
@@ -15,8 +15,7 @@ bun test
 bun run dev
 ```
 
-Open http://127.0.0.1:5194. To sign in, supply the URL and temporary code
-from an invitation. The chain service must allow the Identity origin.
+Open http://127.0.0.1:5194. To sign in, paste the invitation link or chain URL and enter the exact seed or passphrase set in Admin. The chain service must allow the Identity origin.
 
 ## Try it with the platform
 
@@ -33,11 +32,11 @@ Start each of these commands in a separate terminal.
 Restart a development listener started before this change to allow the new
 origin. A custom listener needs both app origins in `D8A_APP_ORIGIN`.
 
-1. In Admin, use **Add +** to invite Laura. Save the temporary code separately.
+1. In Admin, use **Add +** to invite Laura. Save the access code separately.
 2. Open the invitation link or scan its QR code. For local testing, open the
    link in another browser on the same computer. A phone cannot reach your
    computer through a loopback URL.
-3. Check the displayed chain, then enter the temporary code. The browser derives
+3. Check the displayed chain, then enter the access code. The browser derives
    the key locally and checks the invitation and current chain membership.
 4. **Profile** opens your own record automatically. Choose whether to share
    your name, include a photo or list the current signing key. Select **Save
@@ -66,22 +65,35 @@ copy can use it while that key remains active.
 
 ## Contacts
 
-Enter a username such as `@sam` on the same host. Identity resolves it
-through the directory and saves the root Entity address on your personal
-chain. People who can read that chain can see your contact network.
+In **My profile**, publish your display name and save. Select **Copy profile
+URL** to share the public card. Your avatar and DID document are optional
+and have separate publication controls. Keep invitation links and access
+codes private.
 
-- **Network** shows the selected person and their connections. Select two
-  contacts using the card and the related contact picker, then use **Link
-  contacts** or **Unlink contacts**.
-- **Hierarchy** and **Tree** use the parent you chose. Select a contact and
-  use **Move** to reorganize them. Move children before removing a parent.
-- **List** shows the same people. Selecting someone checks their directory
-  entry and shows links for their published avatar and DID document.
+In **Contacts**, enter a name, choose Person, Group or Device, and select
+**Add contact**. A plain name creates a local Entity without a directory
+lookup. An explicit `@username` looks up a user on your host. A shared
+`/u/<username>/profile.json` URL imports the published name, username,
+picture and DID links from that host. The host must allow browser access.
+Imported names and URLs are a snapshot. The image and keys are loaded
+from their URLs and can change.
 
-Relationships describe your own address book. They do not change the root
-Entity’s parent or grant access. Earlier name-only contacts remain separate
-until you add their verified usernames. Removing an entry only affects your
-book.
+Use **Add contact** or **New group** to open a card. Select a contact in
+Network, List, Hierarchy or Tree to edit it. **Overview** holds the name,
+type, nickname and notes. **Profile & keys** holds public links and the
+username. **Details** accepts additional JSON.
+
+In **Hierarchy**, choose a parent or use **+ Add child** to create a new
+contact under the current one. **Save changes** writes the fields and parent
+together. Move children before deleting a parent. In **Connections**, linking
+and unlinking save immediately. **Focus in graph** returns to the network
+centred on the selected contact.
+
+The network uses the controlled version of the network example in the
+standalone Contacts package. Its graph, layout, Stage and Views run on
+personal chain records. Relationships never change another person's
+profile or permissions. **Anyone who can read this chain can read notes
+and prior versions of the book.** Earlier name-only replicas remain separate.
 
 ## Personal profiles
 

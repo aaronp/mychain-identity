@@ -1,7 +1,8 @@
 import type { AddressBook } from './pods'
+import { importCard, kinds, parseCard, profilePath } from './contact-card'
 import {
   directoryProfile, getAddress, zeroAddress, Contacts, EntityContacts, NodeError,
-  directoryUser, service, type verifyInvitation,
+  directoryUser, service, type verifyInvitation, keccak256, toBytes,
 } from '../platform/host'
 
 export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verifyInvitation>>): AddressBook {
@@ -9,8 +10,12 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
   const base = new URL(welcome.uri).origin
   const connect = () => service.connectChain({ base, account }, id)
   const resolve = async (handle: string) => {
-    const ref = directoryProfile(await directoryUser(base, handle))
+    const ref = directoryProfile(await directoryUser(base, handle).catch(error => {
+      if (error instanceof NodeError && error.status === 404) throw Error('Username not found on this host.')
+      throw error
+    }))
     if (ref.chain !== welcome.root) throw Error('Contact belongs to another directory.')
+    if (ref.owner === welcome.entity) throw Error('You are already at the centre of your network.')
     return ref.owner
   }
   return {
@@ -18,27 +23,34 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
       const chain = await connect()
       const legacy = (await chain.registry.list()).some(entry => entry.name === 'contacts')
         ? (await (await Contacts.read(chain)).list()).map(row => row.label) : []
-      return { ...await EntityContacts.read(chain), legacy,
-        self: { entity: welcome.entity, handle: welcome.handle, parent: zeroAddress } }
+      const { contacts, links } = await EntityContacts.read(chain)
+      return { legacy, links, contacts: contacts.map(row => ({
+        ...row, children: [...row.children],
+        // The previous contract recorded only a directory handle.
+        details: row.details || JSON.stringify({ handle: row.name, profileURL: base + '/u/' + row.name + '/profile.json' }),
+      })), self: { entity: welcome.entity, name: '@' + welcome.handle, kind: 0, details: '{}', parent: zeroAddress,
+        children: contacts.filter(row => row.parent === zeroAddress).map(row => row.entity) } }
     },
-    async edit({ action, target, other }) {
+    async edit({ action, target, other, fields }) {
       const chain = await connect()
       if (action === 'removeLegacy') return (await Contacts.open(chain)).unfollow(target)
-      if (action !== 'add') return EntityContacts.edit(chain, action, getAddress(target), getAddress(other))
-      const handle = target.trim().replace(/^@/, '').toLowerCase()
-      const entity = await resolve(handle).catch(error => {
-        if (error instanceof NodeError && error.status === 404) throw Error('Username not found on this host.')
-        throw error
-      })
-      if (entity === welcome.entity) throw Error('You are already at the centre of your network.')
-      await EntityContacts.add(chain, entity, handle, getAddress(other))
-    },
-    async resources(handle, entity) {
-      if (await resolve(handle) !== entity) throw Error('The directory entry has changed.')
-      const path = base + '/u/' + handle
-      const available = async (url: string) => (await fetch(url, { method: 'HEAD', credentials: 'omit', redirect: 'error' })).ok ? url : ''
-      const [avatar, did] = await Promise.all([available(path + '/avatar/pic.jpg'), available(path + '/id/did.json')])
-      return { avatar, did }
+      if (action !== 'add' && action !== 'update') return EntityContacts.edit(chain, action, getAddress(target), getAddress(other))
+      if (!fields || !kinds[fields.kind]) throw Error('Choose an entity type.')
+      let name = fields.name.trim()
+      const card = parseCard(fields.details)
+      // Ordinary names have no directory semantics. Only explicit references perform a lookup.
+      let entity = action === 'update' ? getAddress(target) : getAddress('0x' + keccak256(toBytes(crypto.randomUUID())).slice(-40))
+      if (action === 'add' && (name.startsWith('@') || /^https?:\/\//i.test(name))) {
+        const local = name.startsWith('@')
+        const { origin, path, handle } = profilePath(local ? base + '/u/' + name.slice(1).toLowerCase() : name)
+        entity = origin === base ? await resolve(handle) : getAddress('0x' + keccak256(toBytes(path)).slice(-40))
+        const imported = await importCard(path, handle, !local)
+        name = imported.name
+        Object.assign(card, imported.card)
+        parseCard(JSON.stringify(card))
+      }
+      await EntityContacts.save(chain, action === 'add' ? 'create' : 'update', entity,
+        name, fields.kind, JSON.stringify(card), getAddress(other))
     },
   }
 }

@@ -49,7 +49,7 @@ customElements.define('identity-profile', class extends Panel {
       form{border:1px solid #8995aa44;border-radius:18px;padding:clamp(14px,4vw,26px)}
       label{font-weight:550}input[type=checkbox]{accent-color:#096454;margin:0 6px 0 0}
       code{margin:4px 0 16px}a{color:inherit;text-underline-offset:3px}
-      button{background:#096454}#links{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
+      #share{margin-top:20px}#copyProfile{color:inherit}button{background:#096454}#links{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
     </style><main><h1>My profile</h1><p id="handle">Loading…</p>
       <form hidden><div id="photo"></div>
         <label>Display name<input type="text" required maxlength="64" autocomplete="off"></label>
@@ -60,6 +60,11 @@ customElements.define('identity-profile', class extends Panel {
         <p>This lets others verify signatures using your public DID document.</p>
         <div class="row"><button>Save profile</button><span role="status"></span></div>
         <p role="alert"></p>
+        <div id="share" hidden>
+          <p>Share your public profile with someone so they can add you in Contacts.</p>
+          <button type="button" id="copyProfile" class="secondary">Copy profile URL</button>
+          <input aria-label="Public profile URL" type="text" readonly>
+        </div>
         <div id="links"><a id="avatar" target="_blank" rel="noreferrer">Public avatar ↗</a>
         <a id="did" target="_blank" rel="noreferrer">DID document ↗</a></div>
       </form></main>`
@@ -88,6 +93,19 @@ customElements.define('identity-profile', class extends Panel {
       key.checked = record.publishKey
       this.el('code').textContent = record.address
       const path = record.base + '/u/' + record.handle
+      const share = this.el('#share')
+      share.hidden = !record.publishDisplay
+      const url = this.el<HTMLInputElement>('#share input')
+      url.value = record.publishDisplay ? path + '/profile.json' : ''
+      this.el('#copyProfile').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(url.value)
+          status.textContent = 'Profile URL copied'
+        } catch {
+          url.select()
+          status.textContent = 'Copy the selected profile URL.'
+        }
+      }
       const photo = this.el<HTMLAnchorElement>('#avatar')
       photo.hidden = !sharePhoto.checked || !record.avatar.startsWith('data:image/jpeg;')
       photo.href = path + '/avatar/pic.jpg'

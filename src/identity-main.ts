@@ -2,6 +2,7 @@ import {
   type HostUI, openWorkspace, selectionPods, temporaryProvider, CHAIN_ID_RE, NodeError, workerJson,
   welcomeLink, connectionHints, verifyInvitation, notify, chainWorkspace, tutorialStore, openChain,
 } from '../platform/host'
+import { invitation } from './invitation'
 import { participantApp } from './participant'
 import { entityBook } from './entity-book'
 import { personalProfile } from './personal-profile'
@@ -14,14 +15,35 @@ const error = form.querySelector('[role=alert]')!
 const session = document.querySelector<HTMLElement>('#session')!
 const root = document.querySelector<HTMLElement>('#workspace')!
 const clean = new URL(location.href)
-field.value = clean.searchParams.get('chainURL') ?? ''
-// Consume only the explicit invitation fragment, then scrub it before any chain requests.
-let autoSignIn = false
-if (field.value && clean.searchParams.get('join') === '1') {
-  const codes = new URLSearchParams(clean.hash.slice(1)).getAll('code')
-  if (codes.length === 1 && codes[0]) {
-    code.value = codes[0]
-    autoSignIn = true
+function readInvitation(url: URL) {
+  const link = invitation(url)
+  if (!link) return
+  const { chainURL } = connectionHints(new URLSearchParams({ chainURL: link.chainURL }))
+  if (chainURL) return { chainURL, code: link.code }
+}
+
+// Scrub secrets before any requests. Only a directly opened magic link submits automatically.
+const initial = readInvitation(clean)
+field.value = initial?.chainURL ?? ''
+if (initial?.code) code.value = initial.code
+let filledByLink = false
+code.oninput = () => { filledByLink = false }
+field.oninput = () => {
+  if (filledByLink) code.value = ''
+  filledByLink = false
+  error.textContent = ''
+  const url = URL.parse(field.value)
+  if (!url) return
+  const link = readInvitation(url)
+  if (link) {
+    field.value = link.chainURL
+    if (link.code) {
+      code.value = link.code
+      filledByLink = true
+    }
+  } else if (url.searchParams.has('chainURL') && url.hash) {
+    url.hash = ''
+    field.value = url.href
   }
 }
 const page = clean.searchParams.get('page')
@@ -34,7 +56,7 @@ else field.focus()
 
 async function signIn() {
   const { chainURL } = connectionHints(new URLSearchParams({ chainURL: field.value }))
-  if (!chainURL) throw Error('Use the HTTPS or local chain URL from your invitation.')
+  if (!chainURL) throw Error('Paste an invitation link or a chain URL starting with HTTPS or local HTTP.')
   const { origin: base, pathname } = new URL(chainURL)
   let id = pathname.split('/')[2]!
   if (pathname.startsWith('/c/') && !CHAIN_ID_RE.test(id))
@@ -91,7 +113,7 @@ form.onsubmit = async event => {
   try { await signIn() }
   catch (e) {
     error.textContent = e instanceof NodeError && e.status === 403
-      ? 'Check your access code and invitation link. The temporary key may have been replaced.'
+      ? 'Check your access code and invitation link. The signing key may have changed.'
       : e instanceof TypeError && e.message.includes('fetch') ? 'Could not reach this chain. Check the URL and try again.'
       : e instanceof Error ? e.message : 'Unable to open this identity.'
   }
@@ -103,4 +125,4 @@ form.onsubmit = async event => {
   }
 }
 
-if (autoSignIn) form.requestSubmit()
+if (initial?.code) form.requestSubmit()

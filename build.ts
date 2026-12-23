@@ -7,6 +7,8 @@ export async function buildIdentity(site: string) {
   const outdir = join(site, 'app')
   await mkdir(outdir, { recursive: true })
   await workspaceAssets(outdir)
+  for (const icon of ['favicon.ico', 'apple-touch-icon.png'])
+    await cp(join(import.meta.dir, icon), join(site, icon))
   const html = join(import.meta.dir, 'index.html')
   for (const dir of [site, outdir]) await cp(html, join(dir, 'index.html'))
   await cp(Bun.resolveSync('revm-wasm/revm.wasm', import.meta.dir), join(outdir, 'revm.wasm'))
