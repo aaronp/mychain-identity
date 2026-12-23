@@ -24,11 +24,11 @@ export function participantApp(workspace: ChainWorkspace, book: AddressBook, ui:
       ]),
     )
   return defineApp({
-    id: 'participant', title: 'MyChain', theme: { accent: '#096454' }, nano, home: 'profile',
+    id: 'participant', title: 'MyChain', theme: { accent: '#096454' }, nano, home: 'profile', workspaceControls: false,
     profileMenu: { name: key.handle, actions: [{ id: 'logout', label: 'Sign out' }] },
     pages: [
       { id: 'profile', title: 'Profile', icon: 'user', pod: 'profile' },
-      { id: 'contacts', title: 'Contacts', icon: 'book', pod: 'contacts' },
+      { id: 'contacts', title: 'Contacts', icon: 'book', pod: 'contacts', fullPage: true },
       { id: 'access', title: 'Chain Access', icon: 'shield', pod: 'permissions',
         panels: { members: { pod: 'groups' } },
         dock: [[{ slot: 'main', title: 'Permissions', width: 55 }, { slot: 'members', title: 'Key groups', width: 45 }]] },

@@ -78,7 +78,8 @@ picture and DID links from that host. The host must allow browser access.
 Imported names and URLs are a snapshot. The image and keys are loaded
 from their URLs and can change.
 
-Use **Add contact** or **New group** to open a card. Select a contact in
+Contacts fills the workspace. Use **Add contact** or **New group** in the
+app bar to open a card. **Edit contact** appears when a contact has focus. Select a contact in
 Network, List, Hierarchy or Tree to edit it. **Overview** holds the name,
 type, nickname and notes. **Profile & keys** holds public links and the
 username. **Details** accepts additional JSON.
@@ -127,12 +128,12 @@ not reserve directory handles or create a hosted DID.
 
 ## Build and host
 
-`bun run build` produces a static site in `dist/`. Serve that
-directory at the root of `https://use.mychain.dev`. It includes a CNAME file.
-Configure the hosting provider, HTTPS and DNS separately. Publish the site
-before rolling out an Admin build that points to it. To retain the previous
-invitation destination during testing, set `INVITE_ORIGIN=https://mychain.dev`
-when building Admin with `make admin-build`.
+`bun run build` produces a static site in `dist/` with the CNAME
+`use.mychain.dev`. GitHub Actions runs the tests and build on pull requests.
+A successful push to the default branch also deploys to
+[use.mychain.dev](https://use.mychain.dev/) through GitHub Pages.
+The Pages custom domain is set in the repository settings. The DNS
+CNAME for `use` points to `aaronp.github.io`.
 
 The app reuses the Nano workspace, Profile editor, Contacts network views and
 ChainAccess tables. Opening Contacts only reads the chain. The first add
@@ -141,6 +142,11 @@ will need to account for that owner as well as the chain administrator group.
 This workspace does not yet rotate keys or issue credentials.
 
 ## Platform integration
+
+In `src/participant.ts`, `workspaceControls: false` hides Nano’s layout
+commands in the app bar. Omit it to restore the commands on docked pages.
+Contacts uses `fullPage: true` to mount its single pod directly in the
+route and put its controls in the shell’s actions slot.
 
 The UI, navigation, session and wallet flow are in `src/`. The host and the
 Nano frame use separate browser libraries in `vendor/`. These snapshots

@@ -12,9 +12,7 @@ const section = (id: keyof typeof icons, title: string) => `
 export const editor = `<style>
   :host{--line:#8995aa42;--soft:color-mix(in srgb,Canvas 94%,#607ed9);--accent:#096454;display:block;height:100%;min-height:0;font:14px/1.45 system-ui}
   main{display:flex;flex-direction:column;height:100%;padding:0;min-width:0}
-  header,footer,.line,nav button,#resources{display:flex;align-items:center;gap:10px}
-  header{padding:10px 16px;border-bottom:1px solid var(--line)}
-  header strong{font-size:16px}#count{display:block;opacity:.7;font-size:12px}
+  footer,.line,nav button,#resources{display:flex;align-items:center;gap:10px}
   button{border-radius:9px;white-space:nowrap;padding:9px 14px}
   .secondary,nav button{background:Canvas;color:CanvasText;border:1px solid var(--line)}
   button:hover{filter:brightness(.94)}button:focus-visible{outline:2px solid #4197c8;outline-offset:1px}
@@ -46,8 +44,6 @@ export const editor = `<style>
   #remove{color:light-dark(#ba2636,#ff9494);margin-right:auto}
   [role=alert]{padding:8px 18px;margin:0}
   @container(max-width:620px){
-    header{padding:8px;gap:6px}header button{padding:8px;font-size:12px}header strong{display:none}
-    #count{max-width:80px}header{flex-wrap:wrap}
     #person{padding:12px}
     #body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:60dvh}
     nav{display:flex;flex-wrap:wrap;gap:1px;padding:4px;min-width:0;border-right:0;border-bottom:1px solid var(--line)}
@@ -56,11 +52,6 @@ export const editor = `<style>
     #identifier{font-size:10px;padding:6px 10px}.pair{display:block}
   }
 </style><main>
-  <header>
-    <div><strong>Contacts</strong><span id="count">Loading…</span></div>
-    <span class="push"></span><button class="secondary" id="edit" hidden>Edit contact</button>
-    <button class="secondary" id="group">New group</button><button id="add">Add contact</button>
-  </header>
   <p id="message" role="alert"></p>
   <div id="graph"></div>
   <section id="legacy" hidden><h2>Earlier contacts</h2><div></div></section>
@@ -122,3 +113,36 @@ export const editor = `<style>
     </form>
   </dialog>
 </main>`
+
+
+// The shell owns placement. Shadow styles keep the controls independent of the active theme.
+export const actions = `<style>
+  :host{min-width:0}
+  div{display:flex;gap:8px;align-items:center}
+  span{font:500 12px system-ui;opacity:.8;white-space:nowrap;margin-right:8px}
+  button{display:inline-flex;align-items:center;gap:6px;background:transparent;color:inherit;
+    border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:9px;
+    padding:8px 12px;cursor:pointer;white-space:nowrap;font:600 14px system-ui}
+  button[hidden]{display:none}
+  button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+  button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+  #add{background:#096454;color:white;border-color:#ffffff4d}
+  #add:hover{background:#087965}
+  svg{display:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:1120px){#count{display:none}}
+  @media(max-width:860px){
+    div{gap:5px}button{padding:8px;font-size:13px}
+    button:not(#add){font-size:0;gap:0}svg{display:block}
+  }
+  @media(max-width:480px){#add svg{display:none}}
+  @media(max-width:360px){#add{font-size:0;gap:0}#add svg{display:block}}
+</style>
+<div role="group" aria-label="Contact actions">
+  <span id="count"></span>
+  <button id="edit" aria-label="Edit contact" title="Edit contact" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>Edit contact</button>
+  <button id="group" aria-label="New group" title="New group">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><path d="M2 20v-2a6 5 0 0 1 12 0v2M14 5a3 3 0 0 1 0 6M18 12v8M14 16h8"/></svg>New group</button>
+  <button id="add" aria-label="Add contact" title="Add contact">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Add contact</button>
+</div>`

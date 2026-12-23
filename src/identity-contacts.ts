@@ -1,4 +1,4 @@
-import { editor } from './contact-editor'
+import { actions, editor } from './contact-editor'
 import { addressBookPod, type ContactEdit, type ContactNetwork } from './pods'
 import { type PodTarget, zeroAddress, Panel, style, mountNetwork, type NetworkData } from '../platform/views'
 
@@ -53,13 +53,18 @@ customElements.define('mychain-address-book', class extends Panel {
     super.disconnectedCallback()
   }
 
-  bind({ app, runtime, pod }: PodTarget) {
+  bind({ app, runtime, pod, appBar }: PodTarget) {
     const client = app.runtime(runtime).get(api, { pod })
     this.root.innerHTML = style + editor
     const dialog = this.el<HTMLDialogElement>('dialog')
     const form = this.el<HTMLFormElement>('form')
     const stage = this.el('#graph')
-    const toolbar = this.el('header')
+    const toolbar = document.createElement('div')
+    const bar = toolbar.attachShadow({ mode: 'open' })
+    bar.innerHTML = actions
+    if (appBar) appBar.replaceChildren(toolbar)
+    else this.el('main').prepend(toolbar)
+    const action = (id: string) => bar.querySelector<HTMLElement>('#' + id)!
     const error = this.el('dialog [role=alert]')
     const message = this.el('#message')
     const name = this.el<HTMLInputElement>('[name=name]')
@@ -67,7 +72,7 @@ customElements.define('mychain-address-book', class extends Panel {
     const parents = this.el<HTMLSelectElement>('#parent')
     const related = this.el<HTMLSelectElement>('#related')
     const save = this.el<HTMLButtonElement>('#save')
-    const edit = this.el('#edit')
+    const edit = action('edit')
     const tabs = [...form.querySelectorAll<HTMLButtonElement>('nav button')]
     let rows: ContactNetwork
     let focus = ''
@@ -240,8 +245,8 @@ customElements.define('mychain-address-book', class extends Panel {
       if (confirm('Delete ' + label(current) + ' and their links from your contacts?'))
         void write({ action: 'remove', target: current.entity, other: zeroAddress })
     }
-    this.el('#group').onclick = () => open(undefined, 1)
-    this.el('#add').onclick = () => open()
+    action('group').onclick = () => open(undefined, 1)
+    action('add').onclick = () => open()
     edit.onclick = () => open(select(focus))
     this.network = mountNetwork(stage, (id, browse) => {
       const person = select(id)
@@ -254,7 +259,7 @@ customElements.define('mychain-address-book', class extends Panel {
       rows = next
       const count = rows.contacts.length
       const groups = rows.contacts.filter(row => row.kind === 1).length
-      this.el('#count').textContent = count + (count === 1 ? ' contact' : ' contacts') + ' · ' + groups + (groups === 1 ? ' group' : ' groups')
+      action('count').textContent = count + (count === 1 ? ' contact' : ' contacts') + ' · ' + groups + (groups === 1 ? ' group' : ' groups')
       toolbar.inert = busy
       select(added?.entity ?? focus)
       if (dialog.open && current) relationships(current)
