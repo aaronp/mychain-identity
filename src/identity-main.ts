@@ -58,6 +58,8 @@ async function signIn() {
   const { chainURL } = connectionHints(new URLSearchParams({ chainURL: field.value }))
   if (!chainURL) throw Error('Paste an invitation link or a chain URL starting with HTTPS or local HTTP.')
   const { origin: base, pathname } = new URL(chainURL)
+  if (base.endsWith('.browser.invalid') && !document.querySelector('meta[name="mychain-browser-host"]'))
+    throw Error('This chain lives in your browser. Open Identity from the Local manager in the same browser profile.')
   let id = pathname.split('/')[2]!
   if (pathname.startsWith('/c/') && !CHAIN_ID_RE.test(id))
     id = (await workerJson<{ id: string }>(base, 'GET', pathname)).id

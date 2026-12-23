@@ -1,3 +1,4 @@
+import { contactFilter } from './contact-filter'
 import { actions, editor } from './contact-editor'
 import { addressBookPod, type ContactEdit, type ContactNetwork } from './pods'
 import { type PodTarget, zeroAddress, Panel, style, mountNetwork, type NetworkData } from '../platform/views'
@@ -47,7 +48,10 @@ function readFields(form: HTMLFormElement) {
 
 customElements.define('mychain-address-book', class extends Panel {
   private network?: ReturnType<typeof mountNetwork>
+  private filter?: ReturnType<typeof contactFilter>
   disconnectedCallback() {
+    this.filter?.close()
+    this.filter = undefined
     this.network?.close()
     this.network = undefined
     super.disconnectedCallback()
@@ -75,6 +79,7 @@ customElements.define('mychain-address-book', class extends Panel {
     const edit = action('edit')
     const tabs = [...form.querySelectorAll<HTMLButtonElement>('nav button')]
     let rows: ContactNetwork
+    let data: NetworkData
     let focus = ''
     let current: Person | undefined
     let busy = false
@@ -106,7 +111,7 @@ customElements.define('mychain-address-book', class extends Panel {
       const person = rows.contacts.find(row => row.entity === id)
       focus = person?.entity ?? rows.self.entity
       edit.hidden = !person
-      this.network?.render(graph(rows), focus)
+      this.network?.render(data, focus)
       return person
     }
     const option = (row: Person) => new Option(label(row), row.entity)
@@ -202,7 +207,7 @@ customElements.define('mychain-address-book', class extends Panel {
       sync()
     }
     const write = async (change: ContactEdit) => {
-      if (busy) return
+      if (busy) return false
       busy = toolbar.inert = form.inert = stage.inert = this.el('#legacy').inert = true
       error.textContent = message.textContent = ''
       const text = save.textContent
@@ -210,9 +215,11 @@ customElements.define('mychain-address-book', class extends Panel {
       try {
         await client.edit(change)
         if (['add','update','remove'].includes(change.action)) dialog.close()
+        return true
       } catch (e) {
         const alert = dialog.open ? error : message
         alert.textContent = e instanceof Error ? e.message : String(e)
+        return false
       } finally {
         busy = toolbar.inert = form.inert = stage.inert = this.el('#legacy').inert = false
         save.textContent = text
@@ -252,11 +259,15 @@ customElements.define('mychain-address-book', class extends Panel {
       const person = select(id)
       if (person && !browse) open(person)
     })
+    this.filter = contactFilter(stage.shadowRoot!, handle => client.lookup(handle), name =>
+      write({ action: 'add', target: '', other: zeroAddress, fields: { name, kind: 0, details: '{}' } }))
     return { changed: () => client.changed(), update: async () => {
       const next = await client.list()
       if (!stage.isConnected) return
       const added = rows && next.contacts.find(row => !rows.contacts.some(old => old.entity === row.entity))
       rows = next
+      data = graph(rows)
+      this.filter?.update(data.nodes.map(node => node.name))
       const count = rows.contacts.length
       const groups = rows.contacts.filter(row => row.kind === 1).length
       action('count').textContent = count + (count === 1 ? ' contact' : ' contacts') + ' · ' + groups + (groups === 1 ? ' group' : ' groups')

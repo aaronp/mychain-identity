@@ -1,5 +1,5 @@
 import type { AddressBook } from './pods'
-import { importCard, kinds, parseCard, profilePath } from './contact-card'
+import { importCard, kinds, parseCard, profilePath, publicProfile } from './contact-card'
 import {
   directoryProfile, getAddress, zeroAddress, Contacts, EntityContacts, NodeError,
   directoryUser, service, type verifyInvitation, keccak256, toBytes,
@@ -9,16 +9,22 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
   const { id } = welcome
   const base = new URL(welcome.uri).origin
   const connect = () => service.connectChain({ base, account }, id)
-  const resolve = async (handle: string) => {
-    const ref = directoryProfile(await directoryUser(base, handle).catch(error => {
-      if (error instanceof NodeError && error.status === 404) throw Error('Username not found on this host.')
+  const lookup = async (handle: string) => {
+    if (!/^[a-z0-9-]{1,32}$/.test(handle)) return null
+    try {
+      const ref = directoryProfile(await directoryUser(base, handle))
+      if (ref.chain !== welcome.root) throw Error('Contact belongs to another directory.')
+      return ref.owner
+    } catch (error) {
+      if (error instanceof NodeError && error.status === 404) return null
       throw error
-    }))
-    if (ref.chain !== welcome.root) throw Error('Contact belongs to another directory.')
-    if (ref.owner === welcome.entity) throw Error('You are already at the centre of your network.')
-    return ref.owner
+    }
   }
   return {
+    async lookup(handle) {
+      if (!await lookup(handle)) return null
+      return (await publicProfile(base + '/u/' + handle))?.name ?? '@' + handle
+    },
     async list() {
       const chain = await connect()
       const legacy = (await chain.registry.list()).some(entry => entry.name === 'contacts')
@@ -43,7 +49,12 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
       if (action === 'add' && (name.startsWith('@') || /^https?:\/\//i.test(name))) {
         const local = name.startsWith('@')
         const { origin, path, handle } = profilePath(local ? base + '/u/' + name.slice(1).toLowerCase() : name)
-        entity = origin === base ? await resolve(handle) : getAddress('0x' + keccak256(toBytes(path)).slice(-40))
+        if (origin === base) {
+          const owner = await lookup(handle)
+          if (!owner) throw Error('Username not found on this host.')
+          if (owner === welcome.entity) throw Error('You are already at the centre of your network.')
+          entity = owner
+        } else entity = getAddress('0x' + keccak256(toBytes(path)).slice(-40))
         const imported = await importCard(path, handle, !local)
         name = imported.name
         Object.assign(card, imported.card)

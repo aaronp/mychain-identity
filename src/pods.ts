@@ -18,6 +18,7 @@ const editContact = Type.Object({
 export type ContactNetwork = Static<typeof network>
 export type ContactEdit = Static<typeof editContact>
 export type AddressBook = {
+  lookup(handle: string): Promise<string | null>
   list(): Promise<ContactNetwork>
   edit(change: ContactEdit): Promise<void>
 }
@@ -29,6 +30,7 @@ export function addressBookPod(book?: AddressBook) {
   }
   return Nano.create('mychain.AddressBook')
     .emit('changed', Type.Null())
+    .action('lookup', Type.String(), Type.Union([Type.String(), Type.Null()]), handle => current().lookup(handle))
     .action('list', network, () => current().list())
     .action('edit', editContact, Type.Null(), async (change, { publish }) => {
       await current().edit(change)

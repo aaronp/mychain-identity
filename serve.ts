@@ -1,3 +1,4 @@
+import { invitation } from './src/invitation'
 import { join } from 'node:path'
 
 export function serveIdentity(port: number, dir = join(import.meta.dir, 'dist')) {
@@ -8,4 +9,18 @@ export function serveIdentity(port: number, dir = join(import.meta.dir, 'dist'))
     return new Response('Not found', { status: 404 })
   } })
 }
-if (import.meta.main) console.log('Identity at ' + serveIdentity(5194).url)
+export function identityURL(base: URL, destination?: string) {
+  const url = new URL(base)
+  if (!destination) return url
+  const input = URL.parse(destination)
+  const chain = input && URL.parse(invitation(input)?.chainURL ?? input.href)
+  if (!chain || chain.username || chain.password || chain.href !== chain.origin + chain.pathname ||
+      !(chain.protocol === 'https:' || (chain.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(chain.hostname))) ||
+      !/^\/(c\/[a-z0-9.-]{1,64}|chains\/[\w-]{1,64})\/?$/.test(chain.pathname) ||
+      /^\/(c|chains)\/root\/?$/.test(chain.pathname))
+    throw Error('Set CHAIN_URL to a personal chain URL or Identity invitation link.')
+  url.searchParams.set('chainURL', chain.href)
+  return url
+}
+
+if (import.meta.main) console.log('Identity at ' + identityURL(serveIdentity(5194).url, process.env.CHAIN_URL))

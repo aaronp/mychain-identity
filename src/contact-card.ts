@@ -47,26 +47,35 @@ export function webDID(documentURL: string) {
 }
 
 // Only request public resources from the profile host. Never store invitation secrets or key material.
-export async function importCard(path: string, handle: string, requirePublished: boolean) {
-  const request = (suffix: string, method = 'GET') => fetch(path + suffix, {
+function request(path: string, method = 'GET') {
+  return fetch(path, {
     method, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
   })
-  const response = await request('/profile.json')
+}
+
+export async function publicProfile(path: string) {
+  const response = await request(path + '/profile.json')
+  if (response.status === 404) return null
+  if (!response.ok) throw Error('This profile is unavailable. Check the URL and publication settings.')
+  const profile = await response.json()
+  if (typeof profile?.name !== 'string' || !profile.name.trim()) throw Error('Missing public display name.')
+  return { name: profile.name.trim() as string, avatar: profile.avatar }
+}
+
+export async function importCard(path: string, handle: string, requirePublished: boolean) {
+  const profile = await publicProfile(path)
   const card: Card = { handle }
-  let name = handle
-  if (response.ok) {
-    const profile = await response.json()
-    if (typeof profile?.name !== 'string' || !profile.name.trim()) throw Error('Missing public display name.')
-    name = profile.name.trim()
+  const name = profile?.name ?? handle
+  if (profile) {
     card.profileURL = path + '/profile.json'
-    const photo = await request('/avatar/pic.jpg', 'HEAD').catch(() => null)
+    const photo = await request(path + '/avatar/pic.jpg', 'HEAD').catch(() => null)
     if (photo?.ok && photo.headers.get('content-type')?.startsWith('image/jpeg')) card.pictureURL = path + '/avatar/pic.jpg'
     else if (typeof profile.avatar === 'string' && profile.avatar.startsWith('https://')) card.pictureURL = publicURL(profile.avatar).href
-  } else if (response.status !== 404 || requirePublished) {
+  } else if (requirePublished) {
     throw Error('This profile is unavailable. Check the URL and publication settings.')
   }
   const didURL = path + '/id/did.json'
-  const did = await request('/id/did.json').catch(() => null)
+  const did = await request(path + '/id/did.json').catch(() => null)
   if (did?.ok && did.headers.get('content-type')?.includes('json')) {
     const document = await did.json().catch(() => null)
     if (document?.id === webDID(didURL)) card.didURL = didURL

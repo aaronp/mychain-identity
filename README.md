@@ -29,6 +29,10 @@ Start each of these commands in a separate terminal.
 | `make admin` | Serve Admin at http://127.0.0.1:5193 |
 | `make identity` | Serve Identity at http://127.0.0.1:5194 |
 
+To prefill the personal chain, run
+`make identity CHAIN_URL=http://127.0.0.1:1234/c/laura-chain`.
+The printed link includes only the chain URL. Without `CHAIN_URL`, choose a chain at sign-in.
+
 Restart a development listener started before this change to allow the new
 origin. A custom listener needs both app origins in `D8A_APP_ORIGIN`.
 
@@ -77,6 +81,11 @@ lookup. An explicit `@username` looks up a user on your host. A shared
 picture and DID links from that host. The host must allow browser access.
 Imported names and URLs are a snapshot. The image and keys are loaded
 from their URLs and can change.
+
+In the sidebar filter, type a name or `@username`. After a short pause,
+Identity checks usernames on your host and shows the public display name
+or the handle if the name is private. If no contacts match, click **+ Add**
+or press Enter to create a person. Unknown usernames cannot be added.
 
 Contacts fills the workspace. Use **Add contact** or **New group** in the
 app bar to open a card. **Edit contact** appears when a contact has focus. Select a contact in
