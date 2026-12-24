@@ -28,7 +28,7 @@ export function participantApp(workspace: ChainWorkspace, book: AddressBook, ui:
     id: 'participant', title: 'MyChain', theme: { accent: '#096454' }, nano, home: 'profile', workspaceControls: false,
     profileMenu: { name: key.handle, actions: [{ id: 'logout', label: 'Sign out' }] },
     pages: [
-      { id: 'profile', title: 'Profile', icon: 'user', pod: 'profile' },
+      { id: 'profile', title: 'Profile', icon: 'user', pod: 'profile', fullPage: true },
       { id: 'contacts', title: 'Contacts', icon: 'book', pod: 'contacts', fullPage: true },
       { id: 'chains', title: 'My chains', icon: 'database', pod: 'myChains', fullPage: true },
       { id: 'explorer', title: 'Explorer', icon: 'search', pod: 'explorer', fullPage: true },

@@ -23,11 +23,12 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
     const display = legacy?.published ? profileFields(legacy.display) : fields
     const publishDisplay = fields.publishDisplay === true && (!legacy || legacy.published)
     const data = {
-      handle, base, address: account.address,
+      handle, base, address: account.address, publicKey: account.publicKey,
+      firstSave: !saved && !legacy && !['publishDisplay', 'publishAvatar', 'publishSigningAddresses'].some(key => key in fields),
       name: typeof display.name === 'string' ? display.name : handle,
       avatar: typeof display.avatar === 'string' ? display.avatar : '',
       publishDisplay,
-      publishAvatar: publishDisplay && !!display.avatar && fields.publishAvatar !== false,
+      publishAvatar: publishDisplay && fields.publishAvatar !== false,
       publishKey: publishedSigningAddresses(raw).includes(account.address),
       revision: keccak256(toBytes(JSON.stringify([saved, raw, legacy]))),
     }
@@ -39,7 +40,7 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
       const card = profileCard(change)
       const { saved, data, fields, raw, legacy, chain } = await load()
       if (revision !== data.revision) throw Error('Profile changed. Reopen it before saving.')
-      const publishAvatar = change.publishDisplay && change.publishAvatar && !!card.avatar
+      const publishAvatar = change.publishDisplay && change.publishAvatar
       const updated = {
         ...(saved ? fields : { publishSigningAddresses: publishedSigningAddresses(raw) }),
         ...card, publishDisplay: change.publishDisplay, publishAvatar,
@@ -49,7 +50,7 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
       const withdraw = legacy?.published
       if (!confirm(['Save @' + handle + ' on your identity chain at ' + welcome.uri + '?',
         change.publishDisplay ? 'Display name will be public.' : 'Display name will be unlisted.',
-        publishAvatar ? 'Avatar will be public.' : 'Avatar will be unlisted.',
+        ...(card.avatar ? [publishAvatar ? 'Avatar will be public.' : 'Avatar will be unlisted.'] : []),
         ...(withdraw ? ['This will close the old public card on ' + id + ' before updating your Profile.'] : []),
         change.publishKey ? 'Your signing key will be public.' : 'Your signing key will be unlisted.',
         'Previous versions remain in chain history.'].join('\n'))) throw Error('Cancelled')

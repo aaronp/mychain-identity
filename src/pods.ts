@@ -43,7 +43,7 @@ const settings = Type.Object({
   name: Type.String(), avatar: Type.String(), publishDisplay: Type.Boolean(), publishAvatar: Type.Boolean(), publishKey: Type.Boolean(),
 })
 const self = Type.Object({
-  ...settings.properties, handle: Type.String(), address: Type.String(), base: Type.String(), revision: Type.String(),
+  ...settings.properties, publicKey: Type.String(), firstSave: Type.Boolean(), handle: Type.String(), address: Type.String(), base: Type.String(), revision: Type.String(),
 })
 export type PersonalProfile = {
   read(): Promise<Static<typeof self>>

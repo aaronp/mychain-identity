@@ -64,8 +64,7 @@ origin. A custom listener needs both app origins in `D8A_APP_ORIGIN`.
    computer through a loopback URL.
 3. Check the displayed chain, then enter the access code. The browser derives
    the key locally and checks the invitation and current chain membership.
-4. **Profile** opens your own record automatically. Choose whether to share
-   your name, include a photo or list the current signing key. Select **Save
+4. **Profile** opens your own record automatically. Choose **Public** or **Private** for your name, photo and current signing key. Select **Save
    profile** and confirm the changes. **Contacts** saves references to other users’ Entities. **Chain Access**
    shows permissions and group membership. Select a group to filter the panels.
 5. Open the profile menu and select **Sign out** to end the session.
@@ -91,9 +90,8 @@ copy can use it while that key remains active.
 
 ## Contacts
 
-In **My profile**, publish your display name and save. Select **Copy profile
-URL** to share the public card. Your avatar and DID document are optional
-and have separate publication controls. Keep invitation links and access
+In **My profile**, choose **Public** and save. Select **Copy profile
+URL** to share the public card. Keep invitation links and access
 codes private.
 
 In **Contacts**, enter a name, choose Person, Group or Device, and select
@@ -131,6 +129,13 @@ and prior versions of the book.** Earlier name-only replicas remain separate.
 
 Identity saves the personal Profile on the welcome chain. Its rotating
 administrator group controls the contract registered as `identity-profile`.
+For a new profile, **Public** is selected by default. Nothing is published
+until you choose **Save profile** and confirm. **Private** unlists the display
+name, photo and current signing key from public endpoints. Chain readers may
+still see the saved data. Profiles with a mix of earlier settings show
+**Custom** until you choose a single visibility. The key icon is derived from
+the current public key. **Copy key** copies that full key.
+
 Opening the editor makes no writes. Until the first save, Identity reads the
 existing directory record or legacy display. Saving closes any linked legacy
 public card and installs the personal contract if needed. These are separate
