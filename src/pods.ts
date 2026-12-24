@@ -79,13 +79,25 @@ const inventory = Type.Object({
   handle: Type.String(), base: Type.String(), balance: Type.Number(),
   chains: Type.Array(Type.Object({ id: Type.String(), alias: Type.String(), welcome: Type.Boolean(), ready: Type.Boolean() })),
 })
+const permissions = Type.Object({
+  signer: Type.String(), admins: Type.String(), members: Type.Array(Type.String()),
+  defaults: Type.Array(Type.String()),
+  entries: Type.Array(Type.Object({ name: Type.String(), readers: Type.String(), writers: Type.String(), target: Type.String() })),
+})
 export type MyChains = {
+  closeAccess(): void
+  permissions(id: string): Promise<Static<typeof permissions>>
+  changeAdmin(id: string, key: string, remove: boolean): Promise<void>
   list(): Promise<Static<typeof inventory>>
   deploy(name: string): Promise<void>
 }
 
 export function myChainsPod(chains?: MyChains) {
   return Nano.create('mychain.MyChains')
+    .action('closeAccess', Type.Null(), () => { chains!.closeAccess(); return null })
+    .action('permissions', Type.String(), permissions, id => chains!.permissions(id))
+    .action('changeAdmin', Type.Object({ id: Type.String(), key: Type.String(), remove: Type.Boolean() }), Type.Null(),
+      async ({ id, key, remove }) => { await chains!.changeAdmin(id, key, remove); return null })
     .action('list', inventory, () => chains!.list())
     .action('deploy', Type.String(), Type.Null(), async name => {
       await chains!.deploy(name)

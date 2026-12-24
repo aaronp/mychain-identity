@@ -8,9 +8,16 @@ as that participant.
 ## My chains
 
 Choose **My chains** to see your deploy tokens and hosted chains. Type
-`credentials` to create `laura:credentials` as Laura. Each deployment
+`data` to create `laura:data` as Laura. Each deployment
 spends one token. Use **Copy URL** for the permanent URL. If interrupted,
 enter the same name in the original browser and choose **Resume**.
+
+Use the URL in any compatible dapp, including as its `chainURL` parameter.
+Each chain starts with its own ChainAccess registry and admin group. Only
+the deploying signer is added. Permissions and later key changes stay on
+the chain where they were made. Use **Chain Access** next to a chain to see
+its defaults and contract permissions or add and remove other admin keys.
+Local requests a separate connection for each additional chain.
 
 The current signer becomes the new chain's administrator. Anyone who knows
 the invitation code can use that key. Changing the key on the welcome
@@ -78,7 +85,7 @@ accepted from the query string.
 
 Admin’s optional **Unsafe magic link** uses `join=1` and a `#code=…`
 fragment. Identity removes the fragment before checking the invitation and
-attempts sign-in once. An invalid code returns you to manual sign-in.
+waits for you to choose **Continue with shared access**. An invalid code returns you to manual sign-in.
 Treat the original link and QR code like the seed itself. Anyone with a
 copy can use it while that key remains active.
 

@@ -1,9 +1,8 @@
 import 'visual-icons/elements'
-import { Panel, style, type PodTarget } from '../platform/views'
+import { zeroAddress, Panel, style, type PodTarget } from '../platform/views'
 import { chainList } from '../vendor/chain-list'
 import { myChainsPod } from './pods'
 
-declare const CREDENTIALS_URL: string
 const api = myChainsPod().interface
 customElements.define('identity-chains', class extends Panel {
   bind({ app, runtime, pod }: PodTarget) {
@@ -19,19 +18,36 @@ customElements.define('identity-chains', class extends Panel {
       .entry input{min-width:90px;flex:1;margin:0;font:15px monospace}
       button{padding:11px 16px}button:disabled{cursor:default}
       small{display:block;margin-top:12px}
+      dialog{width:min(92vw,660px);padding:22px;border:1px solid #8995aa55;border-radius:16px;color:CanvasText;background:Canvas}
+      dialog::backdrop{background:#10182866}dialog h2{margin:0}dialog code{font-size:12px;flex:1;min-width:0}
+      dialog table{width:100%;text-align:left;table-layout:fixed;font-size:13px}
+      dialog td,dialog th{padding:6px;border-bottom:1px solid #8995aa55}
+      dialog fieldset{border:none;padding:0;min-width:0}dialog .entry{margin:10px 0}
     </style><main>
       <header><strong id="balance">Checking deploy tokens…</strong><button class="secondary" id="refresh">Refresh</button></header>
       <section>
         <h2>Create a chain</h2>
-        <p>Each new chain costs one deploy token. Your current signing key will be its administrator.</p>
-        <form><div class="entry"><label><span></span><input type="text" aria-label="Chain name" placeholder="credentials"
+        <p>Each new chain costs one deploy token. Each chain has independent permissions. Your signing key is its first administrator.</p>
+        <form><div class="entry"><label><span></span><input type="text" aria-label="Chain name" placeholder="data"
           maxlength="32" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
           <button disabled>Create chain</button></div>
         <small>Use lowercase letters, numbers, hyphens and dots. The name is public.</small></form>
         <p role="status"></p><p role="alert"></p>
       </section>
       <h2>Your chains</h2><div id="list"></div>
-    </main>`
+    </main>
+    <dialog aria-labelledby="accessTitle">
+      <header><h2 id="accessTitle"></h2><button class="secondary" id="close">Close</button></header>
+      <p id="accessStatus" role="status"></p><p id="accessError" role="alert"></p>
+      <fieldset hidden>
+        <h3>Administrators</h3><div id="members"></div>
+        <form class="entry"><input required pattern="0x[a-fA-F0-9]{40}" aria-label="Wallet address" placeholder="Wallet address (0x…)" />
+          <button>Add admin</button></form>
+        <p>Changes apply to this chain only. Administrators can change permissions.</p>
+        <h3>Default groups</h3><div id="defaults"></div>
+        <h3>Contract permissions</h3><table><thead><tr><th>Contract</th><th>Read</th><th>Write</th></tr></thead><tbody></tbody></table>
+      </fieldset>
+    </dialog>`
     const form = this.el<HTMLFormElement>('form')
     const input = this.el<HTMLInputElement>('input')
     const create = this.el<HTMLButtonElement>('form button')
@@ -50,24 +66,87 @@ customElements.define('identity-chains', class extends Panel {
       status.textContent = busy ? 'Deploying…' : existing?.ready ? 'This chain already exists.' :
         invalid ? 'Enter a valid chain name.' : !state.balance && !existing ? 'Ask your administrator for more deploy tokens.' : ''
     }
+    const dialog = this.el<HTMLDialogElement>('dialog')
+    const controls = this.el<HTMLFieldSetElement>('dialog fieldset')
+    const wallet = this.el<HTMLInputElement>('dialog input')
+    const problem = this.el('#accessError')
+    const message = this.el('#accessStatus')
+    this.el('#close').onclick = () => dialog.close()
+    let request = 0
+    dialog.onclose = () => {
+      request++
+      void client.closeAccess()
+    }
+    const openAccess = async (id: string, title: string) => {
+      const current = ++request
+      this.el('#accessTitle').textContent = 'Chain Access · ' + title
+      controls.hidden = true
+      wallet.value = problem.textContent = ''
+      message.textContent = 'Loading permissions…'
+      dialog.showModal()
+      const change = async (key: string, remove: boolean) => {
+        problem.textContent = ''
+        controls.disabled = true
+        try {
+          await client.changeAdmin({ id, key, remove })
+          if (request === current) {
+            wallet.value = ''
+            await load()
+          }
+        } catch (e) { if (request === current) problem.textContent = String(e) }
+        finally { if (request === current) controls.disabled = false }
+      }
+      this.el<HTMLFormElement>('dialog form').onsubmit = event => {
+        event.preventDefault()
+        void change(wallet.value, false)
+      }
+      const load = async () => {
+        const acl = await client.permissions(id)
+        if (request !== current) return
+        const group = (key: string) => key === zeroAddress ? 'Nobody' : key === acl.admins ? 'Administrators' :
+          acl.entries.find(entry => entry.target === key)?.name || key
+        this.el('#members').replaceChildren(...acl.members.map(key => {
+          const row = document.createElement('div')
+          row.className = 'entry'
+          const code = document.createElement('code')
+          code.textContent = key
+          row.append(code)
+          if (key.toLowerCase() === acl.signer.toLowerCase()) row.append(Object.assign(document.createElement('span'), { textContent: 'You' }))
+          else {
+            const remove = document.createElement('button')
+            remove.className = 'secondary'
+            remove.textContent = 'Remove'
+            remove.onclick = () => change(key, true)
+            row.append(remove)
+          }
+          return row
+        }))
+        this.el('#defaults').textContent = acl.defaults.map((key, i) => ['Submit', 'Deploy', 'Read'][i] + ' · ' + group(key)).join(' / ')
+        this.el('tbody').replaceChildren(...acl.entries.map(entry => {
+          const row = document.createElement('tr')
+          row.insertCell().textContent = entry.name
+          row.insertCell().textContent = group(entry.readers)
+          row.insertCell().textContent = group(entry.writers)
+          return row
+        }))
+        controls.disabled = controls.hidden = false
+        message.textContent = id
+      }
+      try { await load() }
+      catch (e) { if (request === current) { message.textContent = ''; problem.textContent = String(e) } }
+    }
     const update = async () => {
       refresh.disabled = true
       try {
         state = await client.list()
         this.el('#balance').textContent = state.balance + (state.balance === 1 ? ' deploy token' : ' deploy tokens') + ' available'
         this.el('label span').textContent = state.handle + ':'
-        const identity = state.chains.find(chain => chain.welcome)
-        chainList(this.el('#list'), state.base, state.chains, (chain, uri) => {
-          if (!CREDENTIALS_URL) return
-          const url = new URL(CREDENTIALS_URL)
-          url.searchParams.set('chainURL', uri)
-          if (identity && identity.id !== chain.id) url.searchParams.set('identityId', identity.id)
-          const link = document.createElement('a')
-          link.href = url.href
-          link.target = '_blank'
-          link.rel = 'noreferrer'
-          link.textContent = 'Open Credentials ↗'
-          return link
+        chainList(this.el('#list'), state.base, state.chains, chain => {
+          const button = document.createElement('button')
+          button.className = 'secondary'
+          button.textContent = 'Chain Access'
+          button.onclick = () => openAccess(chain.id, chain.alias || chain.id)
+          return button
         })
         sync()
       } catch (e) {

@@ -1,3 +1,4 @@
+import { standaloneRoute, credentialRoute } from '../vendor/credential-route'
 import 'visual-icons/elements'
 import { historyReader } from './history'
 import { myChains } from './my-chains'
@@ -25,39 +26,52 @@ function readInvitation(url: URL) {
   if (chainURL) return { chainURL, code: link.code }
 }
 
-// Scrub secrets before any requests. Only a directly opened magic link submits automatically.
-const initial = readInvitation(clean)
-field.value = initial?.chainURL ?? ''
-if (initial?.code) code.value = initial.code
-let filledByLink = false
-code.oninput = () => { filledByLink = false }
+// A supplied code is held once in the host, never in an input or a panel.
+let supplied = ''
+function method(value = '') {
+  supplied = value
+  code.value = ''
+  code.required = !value
+  code.closest('label')!.hidden = !!value
+  button.textContent = value ? 'Continue with shared access' : 'Sign in'
+  form.querySelector('h1')!.textContent = value ? 'This invitation supplied the access code' : 'Sign in with access code'
+}
+function applyLink(url: URL) {
+  const route = credentialRoute(url.searchParams, new URLSearchParams(url.hash.slice(1)))
+  if (route.wallet || route.seed) throw Error('Use an Identity invitation or enter your access code.')
+  const link = readInvitation(url)
+  if (!link) throw Error('Invalid identity invitation.')
+  field.value = link.chainURL
+  method(link.code)
+}
+try {
+  const initial = new URL(clean)
+  standaloneRoute(clean, ['invitation'])
+  method()
+  if (initial.searchParams.has('chainURL')) applyLink(initial)
+} catch (reason) {
+  error.textContent = (reason as Error).message
+  method()
+}
 field.oninput = () => {
-  if (filledByLink) code.value = ''
-  filledByLink = false
+  method()
   error.textContent = ''
   const url = URL.parse(field.value)
-  if (!url) return
-  const link = readInvitation(url)
-  if (link) {
-    field.value = link.chainURL
-    if (link.code) {
-      code.value = link.code
-      filledByLink = true
-    }
-  } else if (url.searchParams.has('chainURL') && url.hash) {
-    url.hash = ''
-    field.value = url.href
-  }
+  if (!url || !url.searchParams.has('chainURL')) return
+  field.value = ''
+  try { applyLink(url) }
+  catch (reason) { error.textContent = (reason as Error).message }
 }
 const page = clean.searchParams.get('page')
 clean.search = clean.hash = ''
 if (field.value) clean.searchParams.set('chainURL', field.value)
 if (page && ['profile', 'contacts', 'chains', 'explorer', 'access', 'keys'].includes(page)) clean.searchParams.set('page', page)
 history.replaceState(null, '', clean)
-if (field.value) code.focus()
+if (supplied) button.focus()
+else if (field.value) code.focus()
 else field.focus()
 
-async function signIn() {
+async function signIn(secret: string) {
   const { chainURL } = connectionHints(new URLSearchParams({ chainURL: field.value }))
   if (!chainURL) throw Error('Paste an invitation link or a chain URL starting with HTTPS or local HTTP.')
   const { origin: base, pathname } = new URL(chainURL)
@@ -67,7 +81,7 @@ async function signIn() {
   if (pathname.startsWith('/c/') && !CHAIN_ID_RE.test(id))
     id = (await workerJson<{ id: string }>(base, 'GET', pathname)).id
   if (!CHAIN_ID_RE.test(id)) throw Error('Use a welcome chain URL from your invitation.')
-  const invitation = await verifyInvitation(base, id, code.value)
+  const invitation = await verifyInvitation(base, id, secret)
   const { keys, address, welcome } = invitation
   code.value = ''
   const workspace = chainWorkspace(tutorialStore, '/app/revm.wasm', openChain, undefined, keys)
@@ -136,7 +150,9 @@ form.onsubmit = async event => {
   error.textContent = ''
   field.disabled = code.disabled = button.disabled = true
   button.textContent = 'Opening your identity…'
-  try { await signIn() }
+  const secret = supplied || code.value
+  supplied = code.value = ''
+  try { await signIn(secret) }
   catch (e) {
     error.textContent = e instanceof NodeError && e.status === 403
       ? 'Check your access code and invitation link. The signing key may have changed.'
@@ -146,9 +162,7 @@ form.onsubmit = async event => {
   finally {
     code.value = ''
     field.disabled = code.disabled = button.disabled = false
-    button.textContent = 'Sign in'
+    method()
     if (session.hidden) code.focus()
   }
 }
-
-if (initial?.code) form.requestSubmit()
