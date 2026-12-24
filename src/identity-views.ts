@@ -41,6 +41,18 @@ customElements.define('identity-key', class extends Panel {
 })
 
 
+// AvatarInput commits every completed upload, capture, URL or removal through value.
+// Loading a saved photo must never start another write.
+class ProfilePhoto extends AvatarInput {
+  loadSaved(value: string) { super.value = value }
+  override get value() { return super.value }
+  override set value(value: string) {
+    super.value = value
+    this.dispatchEvent(new Event('change'))
+  }
+}
+customElements.define('identity-profile-photo', ProfilePhoto)
+
 const selfApi = personalProfilePod().interface
 customElements.define('identity-profile', class extends Panel {
   bind({ app, runtime, pod }: PodTarget) {
@@ -62,6 +74,11 @@ customElements.define('identity-profile', class extends Panel {
       .person strong{font-size:21px;letter-spacing:-.03em;display:block}
       #handle{font-size:14px;color:light-dark(#43615c,#adcfc8)}
       #portrait,visual-circle{border-radius:50%;border:2px solid var(--line);width:62px;height:62px;object-fit:cover;display:flex;overflow:hidden}
+      #edit-photo{position:relative;padding:0;border:0;border-radius:50%;background:transparent;color:CanvasText}
+      #edit-photo svg{position:absolute;bottom:0;right:0;padding:5px;border-radius:50%;background:var(--accent);color:white;border:2px solid Canvas;opacity:0}
+      #edit-photo:is(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:1}
+      @media(hover:none),(pointer:coarse){#edit-photo svg{opacity:1}}
+      #photo{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
       .key{padding:12px;background:var(--soft);border:1px solid var(--line);border-radius:9px}
       visual-key{display:flex}.key div{min-width:0;flex:1}
       small{font-size:11px;text-transform:uppercase;letter-spacing:.065em;font-weight:650}
@@ -83,12 +100,18 @@ customElements.define('identity-profile', class extends Panel {
           <button type="submit">Save profile</button>
         </div></header>
         <div class="body">
-          <div class="person"><visual-circle size="58" aria-hidden="true"></visual-circle>
-            <img id="portrait" alt="" referrerpolicy="no-referrer" hidden>
+          <div class="person">
+            <button id="edit-photo" type="button" aria-label="Change photo" title="Change photo" aria-controls="photo" aria-expanded="false">
+              <visual-circle size="58" aria-hidden="true"></visual-circle>
+              <img id="portrait" alt="" referrerpolicy="no-referrer" hidden>
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+              </svg>
+            </button>
             <div><strong id="name"></strong><span id="handle"></span></div>
           </div>
+          <div id="photo" hidden></div>
           <label>Display name<input id="display-name" type="text" required maxlength="64" autocomplete="off"></label>
-          <details id="photo"><summary>Change photo</summary></details>
           <div class="key"><visual-key size="36" aria-hidden="true"></visual-key>
             <div><small>Current public key</small><code id="key"></code></div>
             <button type="button" class="secondary" id="copy-key">Copy key</button>
@@ -104,8 +127,19 @@ customElements.define('identity-profile', class extends Panel {
           <p id="status" role="status"></p><p role="alert"></p>
         </div>
       </form></main>`
-    const avatar = new AvatarInput(avatarSource)
-    this.el('#photo').append(avatar)
+    const avatar = new ProfilePhoto(avatarSource)
+    const editor = this.el('#photo')
+    const edit = this.el<HTMLButtonElement>('#edit-photo')
+    editor.append(avatar)
+    const togglePhoto = (open: boolean) => {
+      editor.hidden = !open
+      edit.setAttribute('aria-expanded', String(open))
+      if (!open) avatar.loadSaved(record.avatar)
+    }
+    edit.onclick = () => togglePhoto(editor.hidden)
+    editor.onkeydown = event => {
+      if (event.key === 'Escape') { togglePhoto(false); edit.focus() }
+    }
     const form = this.el<HTMLFormElement>('form')
     const name = this.el<HTMLInputElement>('#display-name')
     const visibility = this.el<HTMLSelectElement>('#visibility')
@@ -121,13 +155,13 @@ customElements.define('identity-profile', class extends Panel {
         : 'Your existing publication choices will be preserved. Choose Public or Private to change them together.'
     }
     visibility.onchange = explain
-    const render = (data: typeof record) => {
+    const render = (data: typeof record, draft = data.name) => {
       record = data
       this.el('#loading').hidden = true
       this.el('#handle').textContent = '@' + data.handle
-      this.el('#name').textContent = name.value = data.name
-      avatar.initials = data.name
-      avatar.value = data.avatar
+      name.value = draft
+      this.el('#name').textContent = avatar.initials = draft || data.handle
+      togglePhoto(false)
       const portrait = this.el<HTMLImageElement>('#portrait')
       portrait.hidden = !data.avatar
       if (data.avatar) portrait.src = avatarSource(data.avatar)
@@ -180,17 +214,34 @@ customElements.define('identity-profile', class extends Panel {
       avatar.initials = name.value || record.handle
       this.el('#name').textContent = name.value || record.handle
     }
-    form.onsubmit = event => {
-      event.preventDefault()
+    const save = (photoOnly: boolean) => {
+      if (form.inert) return
+      const draft = name.value
+      form.inert = true
       status.textContent = ''
       void this.perform(this.el('button[type=submit]'), async () => {
         const publish = visibility.value === 'public'
         const options = visibility.value === 'custom'
           ? { publishDisplay: record.publishDisplay, publishAvatar: record.publishAvatar, publishKey: record.publishKey }
           : { publishDisplay: publish, publishAvatar: publish, publishKey: publish }
-        render(await client.save({ revision: record.revision, change: { name: name.value, avatar: avatar.value, ...options } }))
-        status.textContent = 'Profile saved'
+        render(await client.save({ revision: record.revision, change: {
+          name: photoOnly ? record.name : draft, avatar: avatar.value, ...options,
+        } }), photoOnly ? draft : undefined)
+        status.textContent = photoOnly ? 'Photo saved' : 'Profile saved'
+      }).finally(() => {
+        form.inert = false
+        if (photoOnly) {
+          if (!editor.hidden) togglePhoto(false)
+          edit.focus()
+        }
       })
+    }
+    avatar.onchange = () => {
+      if (avatar.value !== record.avatar) save(true)
+    }
+    form.onsubmit = event => {
+      event.preventDefault()
+      save(false)
     }
     return { async *changed() {}, update: async () => render(await client.read()) }
   }

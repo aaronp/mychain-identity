@@ -129,8 +129,10 @@ and prior versions of the book.** Earlier name-only replicas remain separate.
 
 Identity saves the personal Profile on the welcome chain. Its rotating
 administrator group controls the contract registered as `identity-profile`.
-For a new profile, **Public** is selected by default. Nothing is published
-until you choose **Save profile** and confirm. **Private** unlists the display
+For a new profile, **Public** is selected by default. Select the pencil
+on the avatar to change or remove the photo. Confirming a photo change saves
+it immediately with the selected visibility and leaves display name edits
+pending. Use **Save profile** for display name or visibility changes. **Private** unlists the display
 name, photo and current signing key from public endpoints. Chain readers may
 still see the saved data. Profiles with a mix of earlier settings show
 **Custom** until you choose a single visibility. The key icon is derived from
