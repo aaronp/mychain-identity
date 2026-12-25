@@ -23,4 +23,8 @@ export function identityURL(base: URL, destination?: string) {
   return url
 }
 
-if (import.meta.main) console.log('Identity at ' + identityURL(serveIdentity(5194).url, process.env.CHAIN_URL))
+if (import.meta.main) {
+  const site = serveIdentity(5194)
+  const url = new URL('http://localhost:' + site.port)
+  console.log('Identity at ' + identityURL(url, process.env.CHAIN_URL))
+}

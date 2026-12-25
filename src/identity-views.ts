@@ -1,3 +1,4 @@
+import { keyEntries, keyStyle } from './key-views'
 import 'visual-icons/elements'
 import './chains-view'
 import './explorer-view'
@@ -8,22 +9,40 @@ import { identityKeyPod, personalProfilePod } from './pods'
 customElements.define('identity-permissions', tablePanel('Permissions', 'Chain Access',
   'Select a group to see which keys can read, write or deploy on your chain.'))
 customElements.define('identity-groups', tablePanel('Groups', 'Key groups',
-  'These keys belong to the groups listed in Permissions.', { rowKind: 'group' }))
-
+  'Select a group to see its permissions. Manage memberships in Groups.', { rowKind: 'group' }))
 const keyApi = identityKeyPod().interface
 customElements.define('identity-key', class extends Panel {
   bind({ app, runtime, pod }: PodTarget) {
     const client = app.runtime(runtime).get(keyApi, { pod })
-    this.root.innerHTML = style + `<style>
-      main{max-width:660px;margin:auto;padding:clamp(16px,4vw,38px)}
-      section{margin:20px 0}code{margin-top:6px;font-size:14px}
+    this.root.innerHTML = style + keyStyle + `<style>
+      code{margin-top:6px;font-size:13px}
       a{display:inline-block;padding:11px 16px;border-radius:10px;background:#096454;color:white;text-decoration:none;font-weight:600}
     </style><main>
-      <h1>Key management</h1>
+      <h1>Keys</h1>
       <p id="identity"></p>
+      <section>
+        <header><h2>Key entries</h2><div class="chips">
+          <button class="secondary" id="register">Add key</button><button id="generate">Generate key</button><button id="passkey">Use passkey</button>
+        </div></header>
+        <p>Generate a key with 12 recovery words, or protect a browser key with a passkey. Clearing site data removes browser keys.</p>
+        <p>Chain readers can see names and wallet IDs. Entries do not grant access.</p>
+        <p role="alert"></p>
+        <table><thead><tr><th>Key</th><th>Wallet ID</th><th></th></tr></thead><tbody></tbody></table>
+        <div id="local"></div><p role="status"></p>
+        <p id="empty" hidden>No saved keys yet.</p>
+      </section>
+      <dialog aria-labelledby="editor"><form>
+        <h2 id="editor"></h2>
+        <label>Key name<input type="text" id="label" required maxlength="64"></label>
+        <label>Wallet ID<input type="text" id="wallet" maxlength="128"></label>
+        <label>Signing address or public key<input type="text" id="material" required autocomplete="off" spellcheck="false"></label>
+        <small>Use a 0x address or an uncompressed 0x04 public key. Never enter a private key.</small>
+        <p role="alert"></p>
+        <footer><button type="button" class="secondary">Cancel</button><button type="submit">Save key</button></footer>
+      </form></dialog>
       <section><h2>Seed wallet</h2>
         <p>Anyone with your invitation and access code can use this key.</p>
-        <small>Signing address</small><code></code>
+        <small>Signing address</small><code id="signer"></code>
       </section>
       <h2>Switch to a personal wallet</h2>
       <p>In MyChain, enter your access code again, choose your wallet and select <b>Replace shared key</b>.</p>
@@ -31,11 +50,13 @@ customElements.define('identity-key', class extends Panel {
         Existing Contacts stay tied to the old key. Save any names you need before switching.</p>
       <a target="_blank" rel="noopener noreferrer">Continue to MyChain ↗</a>
     </main>`
+    const load = keyEntries(this.root, { app, runtime, pod })
     return { async *changed() {}, update: async () => {
       const key = await client.current()
       this.el('#identity').textContent = '@' + key.handle + ' · ' + key.chain
-      this.el('code').textContent = key.address
+      this.el('#signer').textContent = key.address
       this.el<HTMLAnchorElement>('a').href = key.handoff
+      await load()
     } }
   }
 })

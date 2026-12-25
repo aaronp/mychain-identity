@@ -39,6 +39,10 @@ export const editor = `<style>
   #resources{flex-wrap:wrap;margin-bottom:10px}a{color:inherit}#resources code{min-width:0}
   #children{display:flex;flex-direction:column;gap:6px;margin-top:12px}
   #children button{text-align:left;white-space:normal}
+  #signing{padding:14px;border:1px solid var(--line);border-radius:12px;margin-bottom:18px}
+  #signing h2{font-size:16px}#signing .tools{display:flex;flex-wrap:wrap;gap:6px}
+  #signing code{margin:6px 0}#signing small{display:block;margin-top:6px}
+  #signing .assigned{margin:10px 0}#signing button{font-size:12px}
   #identifier{padding:8px 20px;border-top:1px solid var(--line)}
   footer{justify-content:flex-end;padding:13px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
   #remove{color:light-dark(#ba2636,#ff9494);margin-right:auto}
@@ -78,7 +82,7 @@ export const editor = `<style>
           <small>Chain readers can see notes and previous edits.</small>
         </section>
         <section id="profile">
-          <div id="resources"></div>
+          <div id="resources"></div><div id="signing"></div>
           <label>Username<input name="handle" autocapitalize="none"></label>
           <label>Profile URL<input name="profileURL" type="url"></label>
           <label>Picture URL<input name="pictureURL" type="url"></label>

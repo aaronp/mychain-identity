@@ -1,3 +1,4 @@
+import { keyManager } from './key-manager'
 import { standaloneRoute, credentialRoute } from '../vendor/credential-route'
 import 'visual-icons/elements'
 import { historyReader } from './history'
@@ -65,7 +66,7 @@ field.oninput = () => {
 const page = clean.searchParams.get('page')
 clean.search = clean.hash = ''
 if (field.value) clean.searchParams.set('chainURL', field.value)
-if (page && ['profile', 'contacts', 'chains', 'explorer', 'access', 'keys'].includes(page)) clean.searchParams.set('page', page)
+if (page && ['profile', 'contacts', 'chains', 'explorer', 'access', 'keys', 'groups'].includes(page)) clean.searchParams.set('page', page)
 history.replaceState(null, '', clean)
 if (supplied) button.focus()
 else if (field.value) code.focus()
@@ -90,9 +91,10 @@ async function signIn(secret: string) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   const handoff = welcomeLink(base, id, local ? 'http://localhost:5174' : 'https://mychain.dev')
   let profileTx = ''
-  const app = participantApp(workspace, entityBook(invitation), ui, {
+  const book = entityBook(invitation)
+  const app = participantApp(workspace, book, ui, {
     handle: welcome.handle, chain: welcome.alias || id, address, handoff: handoff.href,
-  }, personalProfile(invitation, hash => { profileTx = hash }), myChains(invitation), historyReader(invitation, () => profileTx))
+  }, personalProfile(invitation, hash => { profileTx = hash }), myChains(invitation), historyReader(invitation, () => profileTx), keyManager(invitation, book))
   const main = document.querySelector('main')!
   main.hidden = true
   session.hidden = false

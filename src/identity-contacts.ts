@@ -1,3 +1,4 @@
+import { contactKeys } from './contact-keys'
 import { contactFilter } from './contact-filter'
 import { actions, editor } from './contact-editor'
 import { addressBookPod, type ContactEdit, type ContactNetwork } from './pods'
@@ -62,6 +63,7 @@ customElements.define('mychain-address-book', class extends Panel {
     this.root.innerHTML = style + editor
     const dialog = this.el<HTMLDialogElement>('dialog')
     const form = this.el<HTMLFormElement>('form')
+    const signing = contactKeys({ app, runtime, pod }, this.el('#signing'))
     const stage = this.el('#graph')
     const toolbar = document.createElement('div')
     const bar = toolbar.attachShadow({ mode: 'open' })
@@ -86,7 +88,12 @@ customElements.define('mychain-address-book', class extends Panel {
     let dirty = false
     toolbar.inert = true
 
+    let keysLoaded = false
     function section(id: string) {
+      if (id === 'profile' && !keysLoaded) {
+        keysLoaded = true
+        void signing(current)
+      }
       for (const tab of tabs) {
         const target = tab.getAttribute('aria-controls')!
         tab.setAttribute('aria-pressed', String(id === target))
@@ -117,6 +124,7 @@ customElements.define('mychain-address-book', class extends Panel {
     const option = (row: Person) => new Option(label(row), row.entity)
     const open = (person?: Person, type = 0, parent: string = zeroAddress) => {
       if (busy) return
+      keysLoaded = false
       current = person
       form.reset()
       error.textContent = message.textContent = ''

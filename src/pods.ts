@@ -65,8 +65,59 @@ export function personalProfilePod(port?: PersonalProfile) {
 
 export type IdentityKey = { handle: string; chain: string; address: string; handoff: string }
 
-export function identityKeyPod(key?: IdentityKey) {
+const entry = Type.Object({ key: Type.String(), publicKey: Type.String(), name: Type.String(), walletId: Type.String() })
+const group = Type.Object({ name: Type.String(), address: Type.String(), members: Type.Array(Type.String()) })
+const directory = Type.Object({ keys: Type.Array(entry), groups: Type.Array(group) })
+const associations = Type.Object({
+  bindings: Type.Array(Type.Object({ entity: Type.String(), keys: Type.Array(Type.String()) })),
+  sets: Type.Array(Type.Object({ name: Type.String(), entities: Type.Array(Type.String()) })),
+})
+const groupRef = Type.Object({ kind: Type.Union([Type.Literal('explicit'), Type.Literal('entity')]), name: Type.String() })
+const profileFields = Type.Object({ name: Type.String(), description: Type.String() })
+const publication = Type.Object({ ...profileFields.properties, revision: Type.String(), published: Type.Boolean(), url: Type.String() })
+const links = Type.Array(Type.Object({ ...groupRef.properties, url: Type.String() }))
+export type GroupRef = Static<typeof groupRef>
+const edit = Type.Union([
+  Type.Object({ action: Type.Literal('publish'), group: groupRef, revision: Type.String(),
+    card: Type.Union([profileFields, Type.Null()]) }),
+  Type.Object({ action: Type.Literal('assign'), entity: Type.String(), keys: Type.Array(Type.String()) }),
+  Type.Object({ action: Type.Literal('entities'), name: Type.String(), entities: Type.Array(Type.String()), create: Type.Boolean() }),
+  Type.Object({ action: Type.Literal('deleteGroup'), name: Type.String() }),
+  Type.Object({ action: Type.Literal('create'), name: Type.String(), members: Type.Array(Type.String()) }),
+  Type.Object({ action: Type.Literal('member'), name: Type.String(), address: Type.String(), key: Type.String(), remove: Type.Boolean() }),
+  Type.Object({ action: Type.Literal('save'), entry, update: Type.Boolean() }),
+  Type.Object({ action: Type.Literal('remove'), key: Type.String() }),
+])
+export type KeyEntry = Static<typeof entry>
+export type KeyDirectory = Static<typeof directory>
+export type KeyManager = {
+  published(groups: GroupRef[]): Promise<Static<typeof links>>
+  profile(group: GroupRef): Promise<Static<typeof publication>>
+  list(): Promise<KeyDirectory>
+  edit(change: Static<typeof edit>): Promise<void>
+  resolve(entity: string): Promise<KeyEntry[]>
+  associations(): Promise<Static<typeof associations>>
+  generate(): Promise<KeyEntry>
+  local(): Promise<string[]>
+  passkey(key: string): Promise<KeyEntry>
+}
+
+export function identityKeyPod(key?: IdentityKey, manager?: KeyManager) {
   return Nano.create('mychain.IdentityKey')
+    .emit('changed', Type.Null())
+    .action('profile', groupRef, publication, ref => manager!.profile(ref))
+    .action('published', Type.Array(groupRef), links, refs => manager!.published(refs))
+    .action('list', directory, () => manager!.list())
+    .action('resolve', Type.String(), Type.Array(entry), entity => manager!.resolve(entity))
+    .action('associations', associations, () => manager!.associations())
+    .action('local', Type.Array(Type.String()), () => manager!.local())
+    .action('passkey', Type.String(), entry, key => manager!.passkey(key))
+    .action('generate', entry, () => manager!.generate())
+    .action('edit', edit, Type.Null(), async (change, { publish }) => {
+      await manager!.edit(change)
+      await publish('changed', null)
+      return null
+    })
     .action('current', Type.Object({
       handle: Type.String(), chain: Type.String(), address: Type.String(), handoff: Type.String(),
     }), () => {
@@ -114,4 +165,13 @@ export type HistoryReader = (after: number) => Promise<Static<typeof historyWind
 export function historyPod(read?: HistoryReader) {
   return Nano.create('mychain.IdentityHistory')
     .action('window', Type.Integer({ minimum: 0 }), historyWindow, after => read!(after))
+}
+
+export function groupManagerPod() {
+  return Nano.create('mychain.GroupManager')
+    .emit('changed', Type.Null())
+    .action('refresh', Type.Null(), Type.Null(), async (_, { publish }) => {
+      await publish('changed', null)
+      return null
+    })
 }

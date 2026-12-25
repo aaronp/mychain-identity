@@ -37,7 +37,7 @@ bun test
 bun run dev
 ```
 
-Open http://127.0.0.1:5194. To sign in, paste the invitation link or chain URL and enter the exact seed or passphrase set in Admin. The chain service must allow the Identity origin.
+Open http://localhost:5194. To sign in, paste the invitation link or chain URL and enter the exact seed or passphrase set in Admin. The chain service must allow the Identity origin.
 
 ## Try it with the platform
 
@@ -49,7 +49,7 @@ Start each of these commands in a separate terminal.
 | --- | --- |
 | `make app-deployment` | Serve the local root on port 1234 |
 | `make admin` | Serve Admin at http://127.0.0.1:5193 |
-| `make identity` | Serve Identity at http://127.0.0.1:5194 |
+| `make identity` | Serve Identity at http://localhost:5194 |
 
 To prefill the personal chain, run
 `make identity CHAIN_URL=http://127.0.0.1:1234/c/laura-chain`.
@@ -70,7 +70,7 @@ origin. A custom listener needs both app origins in `D8A_APP_ORIGIN`.
 5. Open the profile menu and select **Sign out** to end the session.
    Reopen the link and enter the code to sign back in.
 
-The footer’s **Update your key** link opens **Key management**. Check the
+The footer’s **Update your key** link opens **Keys**. Check the
 signing address before continuing to the MyChain wallet replacement flow.
 For local testing, run `make app OPEN=0` on port 5174. Only the chain URL
 and invitation flag pass to MyChain. Enter the code again there. After
@@ -209,3 +209,62 @@ To update the libraries, run `bun run refresh-sdk` from this repo under
 `workspace/local` checkout. This also refreshes the bundled Explorer assets
 from Local. Review and commit the generated files together. Run `make e2e-identity` from the
 platform root to test onboarding and the workspace against a local host.
+
+## Keys and groups
+
+**Keys → Add key** saves an existing address or uncompressed public key.
+Use **Generate key** for a new account with 12 recovery words. Store the
+words securely before continuing. Only public material goes into the
+directory. Restore the first Ethereum account in a compatible wallet to sign.
+
+**Use passkey** creates a signing key in this browser’s encrypted vault.
+The passkey unlocks that vault. It cannot restore deleted browser data.
+Use **Verify passkey** to check that you can still unlock a saved key.
+After cancelling registration you can use **Register key** on the browser
+key to try again. Use localhost for development. An IP address cannot be
+used as the passkey domain. Chain readers can see key names and wallet IDs.
+
+**Contacts → Edit contact → Profile & keys** lets you assign a saved key,
+enter a signing address or use **Find published keys**. Identity checks the
+local directory owner against the saved entity and verifies the public key
+against the signing address. Choose a result explicitly. Changes to these
+assignments save separately from edits to the contact card.
+
+**Groups** offers two ways to manage membership.
+
+- **Add group** pins specific signing addresses. The personal chain registers
+  the group under `groups/<name>`. Chain admins manage its membership. Each
+  additional member takes a separate transaction. If a write fails, check
+  the group before adding missing members.
+- **Add entity group** stores contact references in `contact-groups`. The
+  contact owner manages these groups. Each group accepts 1–32 contacts,
+  each with up to 16 local keys. A shared signing address appears once.
+  Contacts without keys stay in the group and contribute no addresses.
+  Changing a contact’s local keys updates every group containing it.
+  Remove the contact from groups and clear assignments before deleting it.
+
+Contact hierarchy and links do not grant membership. Neither group type
+automatically grants permissions. Removing a key directory entry leaves
+memberships, assignments and the browser vault unchanged. Remote key
+rotations are not automatically imported.
+
+## Publishing a group
+
+Open **Groups → Publish** on either type of group. Choose a public display
+name and description, review the signing addresses and confirm. A new group
+starts private. The first publication installs a dedicated Profile and HTTP
+API on the identity chain. Both are managed by its administrators. Membership
+alone does not authorize someone to publish or edit a profile.
+
+**Manage profile** lets you edit the card, copy links or unpublish. The
+profile link ends in `profile.json`. Resolve its relative `keys` field
+against that link to read the live signing addresses. Each signing key has
+an address and a public key. The value `0x` means only the address is known.
+Registering key material in **Keys** makes it available to all published
+groups containing that address. Contact cards, entity IDs, key labels and
+wallet IDs are excluded from both responses.
+
+Membership changes take effect on the next request. Unpublishing closes
+anonymous access to both routes. It cannot erase chain history or copies
+others saved. Withdraw an entity group before deleting it. Republishing
+the same named set on the same contract reuses its links.
