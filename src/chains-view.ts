@@ -38,6 +38,15 @@ customElements.define('identity-chains', class extends Panel {
         <p role="status"></p><p role="alert"></p>
       </section>
       <h2>Your chains</h2><div id="list"></div>
+      <section hidden id="launch">
+        <header><h2></h2><button class="secondary">Close</button></header>
+        <p>Credentials is prefilled. Change the URL to open another app.</p>
+        <label>App URL<input type="text" autocomplete="off" spellcheck="false"></label>
+        <label><input type="checkbox"> Include signing key hint</label>
+        <p>Shares the chain URL and, if checked, the ID of your original chain. Only enter your code in a trusted app.</p>
+        <p role="alert"></p>
+        <a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open app ↗</a>
+      </section>
     </main>
     <dialog aria-labelledby="accessTitle">
       <header><h2 id="accessTitle"></h2><button class="secondary" id="close">Close</button></header>
@@ -142,18 +151,56 @@ customElements.define('identity-chains', class extends Panel {
       try { await load() }
       catch (e) { if (request === current) { message.textContent = ''; problem.textContent = String(e) } }
     }
+    const launch = this.el('#launch')
+    const appURL = this.el<HTMLInputElement>('#launch input[type=text]')
+    const hint = this.el<HTMLInputElement>('#launch input[type=checkbox]')
+    const link = this.el<HTMLAnchorElement>('#launch a')
+    this.el('#launch button').onclick = () => { launch.hidden = true }
     const update = async () => {
+      launch.hidden = true
       refresh.disabled = true
       try {
         state = await client.list()
         this.el('#balance').textContent = state.balance + (state.balance === 1 ? ' deploy token' : ' deploy tokens') + ' available'
         this.el('label span').textContent = state.handle + ':'
-        chainList(this.el('#list'), state.base, state.chains, chain => {
+        const welcome = state.chains.find(c => c.welcome && c.ready)
+        chainList(this.el('#list'), state.base, state.chains, (chain, uri) => {
           const button = document.createElement('button')
           button.className = 'secondary'
           button.textContent = 'Chain Access'
           button.onclick = () => openAccess(chain.id, chain.alias || chain.id)
-          return button
+          const open = document.createElement('button')
+          open.textContent = 'Open in app'
+          open.onclick = () => {
+            launch.hidden = false
+            this.el('#launch h2').textContent = 'Open ' + (chain.alias || chain.id)
+            appURL.value = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+              ? 'http://127.0.0.1:5197/' : 'https://aaronp.github.io/credentials/'
+            hint.disabled = !welcome || chain.welcome
+            hint.checked = !hint.disabled
+            const updateLink = () => {
+              const target = URL.parse(appURL.value.trim())
+              const local = target && ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)
+              const invalid = !target || !(target.protocol === 'https:' || local && target.protocol === 'http:') ||
+                target.username || target.password || target.search || target.hash
+              this.el('#launch [role=alert]').textContent = invalid ? 'Enter an HTTPS or local app URL without parameters.' : ''
+              link.hidden = !!invalid
+              link.removeAttribute('href')
+              if (invalid || !target) return
+              target.searchParams.set('chainURL', uri)
+              if (hint.checked && welcome) target.searchParams.set('identityId', welcome.id)
+              link.href = target.href
+            }
+            appURL.oninput = () => { hint.checked = false; updateLink() }
+            hint.onchange = updateLink
+            updateLink()
+            appURL.focus()
+            appURL.select()
+          }
+          const actions = document.createElement('div')
+          actions.className = 'entry'
+          actions.append(open, button)
+          return actions
         })
         sync()
       } catch (e) {

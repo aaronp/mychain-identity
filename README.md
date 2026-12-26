@@ -211,6 +211,18 @@ To update the libraries, run `bun run refresh-sdk` from this repo under
 from Local. Review and commit the generated files together. Run `make e2e-identity` from the
 platform root to test onboarding and the workspace against a local host.
 
+## Open a chain in an app
+
+In **My chains**, choose **Open in app** on a ready chain. The app URL
+defaults to Credentials on port 5197 during local development. Replace it
+with any trusted HTTPS or local app URL that accepts `chainURL`.
+
+For a secondary chain, **Include signing key hint** sends the original
+chain ID as `identityId`. The hint lets the app derive the same key when
+you enter your code. Changing the app URL clears the checkbox. The link
+never includes a code or grants access. **Copy URL** still copies just the
+chain address.
+
 ## Keys and groups
 
 **Keys** has two Nano panels. Choose a group in **Key groups** to filter
