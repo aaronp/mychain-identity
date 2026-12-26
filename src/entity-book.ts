@@ -40,7 +40,7 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
       })), self: { entity: welcome.entity, name: '@' + welcome.handle, kind: 0, details: '{}', parent: zeroAddress,
         children: contacts.filter(row => row.parent === zeroAddress).map(row => row.entity) } }
     },
-    async edit({ action, target, other, fields }) {
+    async edit({ action, target, other, fields, members = [] }) {
       const chain = await connect()
       if (action === 'removeLegacy') return (await Contacts.open(chain)).unfollow(target)
       if (action !== 'add' && action !== 'update') return EntityContacts.edit(chain, action, getAddress(target), getAddress(other))
@@ -63,8 +63,17 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
         Object.assign(card, imported.card)
         parseCard(JSON.stringify(card))
       }
+      if (members.length && (action !== 'add' || fields.kind !== 1)) throw Error('Choose a new group.')
+      const children = [...new Set(members.map(id => getAddress(id)))]
       await EntityContacts.save(chain, action === 'add' ? 'create' : 'update', entity,
         name, fields.kind, JSON.stringify(card), getAddress(other))
+      // Each move commits independently. Report partial completion without retrying creation.
+      for (const [index, child] of children.entries()) {
+        try { await EntityContacts.edit(chain, 'move', child, entity) }
+        catch (error) {
+          return 'Group created. Moved ' + index + ' of ' + children.length + ' contacts. Check Hierarchy. ' + String(error)
+        }
+      }
     },
   }
 }

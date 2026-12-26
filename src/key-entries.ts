@@ -1,6 +1,7 @@
 import { Panel, style, type PodTarget } from '../platform/views'
-import { identityKeyPod, keyFilterPod, type KeyEntry, type KeyDirectory } from './pods'
-import { groupLabel } from './group-info'
+import { visualKey } from './key-link'
+import { groupManagerPod, identityKeyPod, keyFilterPod, type KeyEntry, type KeyDirectory } from './pods'
+import { groupChoice, groupLabel, groupStyle } from './group-info'
 import { button, editor, keyStyle } from './key-views'
 
 const api = identityKeyPod().interface
@@ -23,26 +24,24 @@ customElements.define('identity-key-filter', class extends Panel {
     const host = app.runtime(runtime)
     const filter = host.get(filters, { pod })
     const keys = host.get(api, { pod: 'keys' })
-    this.root.innerHTML = style + keyStyle + compact + `<style>
+    this.root.innerHTML = style + keyStyle + compact + groupStyle + `<style>
       nav{display:grid;gap:4px}
-      nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:transparent;color:inherit}
-      nav button:disabled{cursor:default}
-      nav button:hover{background:#8995aa15}
-      nav [aria-pressed=true]{background:light-dark(#def5ed,#123e34);color:light-dark(#096454,#a6efd9)}
-      nav em{display:block;line-height:1.4;font-style:normal;font-size:12px;font-weight:400;opacity:.8}
-      nav span:last-child{font-size:12px;font-variant-numeric:tabular-nums;padding:2px 7px;background:#8995aa22;border-radius:12px}
       small{display:block;margin:12px}
       @container(max-width:170px){
         header h2{display:none}
         nav button,header button{font-size:12px;padding:7px 4px;gap:3px}
-        nav span:last-child{padding:1px 4px;display:block;margin:4px auto;width:fit-content}
+        nav .count{padding:1px 4px;display:block;margin:4px auto;width:fit-content}
         nav button{display:block;text-align:center}
       }
     </style><main>
       <header><h2>Key groups</h2><button class="secondary">Manage</button></header>
       <p role="alert"></p><nav aria-label="Filter keys by group"></nav><small hidden>No key groups yet.</small>
     </main>`
-    this.el('header button').onclick = () => filter.manage()
+    const groups = host.get(groupManagerPod().interface, { pod: 'keyGroups' })
+    this.el('header button').onclick = async () => {
+      const selected = await filter.selected()
+      await groups.open(selected.startsWith('key:') ? '' : selected)
+    }
     return { changed: () => filter.changed(), update: async () => {
       const error = this.el('[role=alert]')
       try {
@@ -51,23 +50,9 @@ customElements.define('identity-key-filter', class extends Panel {
         nav.replaceChildren()
         error.textContent = ''
         const choice = (name: string, address: string, count: number | string, origin?: string) => {
-          const item = button(name, () => filter.select(address))
-          if (origin) {
-            item.setAttribute('aria-label', name + ' ' + count)
-            item.setAttribute('aria-description', origin)
-            const text = document.createElement('span')
-            const kind = document.createElement('em')
-            kind.textContent = origin
-            text.append(name, kind)
-            item.replaceChildren(text)
-          }
-          item.className = ''
+          const item = groupChoice(name, origin ?? '', count, selected === address, () => filter.select(address))
           item.title = address
           item.disabled = typeof count === 'string'
-          item.setAttribute('aria-pressed', String(selected === address))
-          const total = document.createElement('span')
-          total.textContent = String(count)
-          item.append(total)
           nav.append(item)
         }
         const all = new Set(directory.keys.map(entry => entry.key))
@@ -94,6 +79,9 @@ const entries = `<style>
   tbody td{padding:14px 0;border:0;vertical-align:top}
   .entry{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:start;gap:4px 12px}
   visual-key{display:flex;justify-content:center;grid-row:1/4;margin-top:4px}
+  .memberships{display:flex;flex-wrap:wrap;gap:5px;grid-column:2/-1}
+  .memberships button{font-size:12px;padding:4px 9px;color:light-dark(#096454,#a6efd9);background:#09846915}
+  #local article{border-top:1px solid #8995aa44;padding:14px 0}
   .heading,.actions,.values{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .heading{min-height:29px;font-size:15px;gap:6px 10px}
   .badge{border-radius:20px;padding:2px 8px;font-size:11px;font-weight:600;background:light-dark(#def5ed,#123e34);color:light-dark(#096454,#a6efd9)}
@@ -172,6 +160,7 @@ customElements.define('identity-key', class extends Panel {
   bind({ app, runtime, pod }: PodTarget) {
     const host = app.runtime(runtime)
     const client = host.get(api, { pod })
+    const manager = host.get(groupManagerPod().interface, { pod: 'keyGroups' })
     const filter = host.get(filters, { pod: 'keyFilter' })
     this.root.innerHTML = style + keyStyle + compact + entries
     const dialog = this.el<HTMLDialogElement>('dialog')
@@ -243,13 +232,13 @@ customElements.define('identity-key', class extends Panel {
     }
     const render = (entry: Listed, signer: string, held: boolean) => {
       const cell = this.el<HTMLTableSectionElement>('tbody').insertRow().insertCell()
-      cell.innerHTML = `<div class="entry"><visual-key aria-hidden="true" size="36"></visual-key>
+      cell.innerHTML = `<div class="entry">
         <div class="heading"><strong></strong><small></small></div><div class="actions"></div></div>`
       const line = cell.querySelector<HTMLElement>('.entry')!
       const heading = line.querySelector<HTMLElement>('.heading')!
       const actions = line.querySelector<HTMLElement>('.actions')!
       const root = entry.source === 'root'
-      line.querySelector('visual-key')!.setAttribute('value', entry.publicKey === '0x' ? entry.key : entry.publicKey)
+      line.prepend(visualKey(entry.key, entry.publicKey, 36))
       heading.querySelector('strong')!.textContent = entry.name
       heading.querySelector('small')!.textContent = [root ? 'Service root' : '', entry.walletId].filter(Boolean).join(' · ')
       if (entry.key.toLowerCase() === signer.toLowerCase()) {
@@ -309,6 +298,7 @@ customElements.define('identity-key', class extends Panel {
         name.focus()
       })
       actions.append(edit)
+      return line
     }
     let revision = 0
     let lastDirectory = ''
@@ -325,32 +315,49 @@ customElements.define('identity-key', class extends Panel {
         lastDirectory = signature
         const { keys, groups, rootAvailable } = directory
         const group = groups.find(g => g.address === selected && g.members && !g.everyone)
-        const members = new Set(group?.members ?? groups.flatMap(g => g.members ?? []))
+        const focus = selected.startsWith('key:') ? selected.slice(4).toLowerCase() : ''
+        const matches = (key: string) => !focus || key.toLowerCase() === focus
+        const members = new Set((group?.members ?? groups.flatMap(g => g.members ?? [])).map(k => k.toLowerCase()))
+        const visible = (key: string) => matches(key) && (!group || members.has(key.toLowerCase()))
+        const memberships = (line: HTMLElement, key: string) => {
+          const links = document.createElement('div')
+          links.className = 'memberships'
+          for (const g of groups) {
+            if (!g.everyone && !g.members?.some(m => m.toLowerCase() === key.toLowerCase())) continue
+            const link = button(g.name, () => manager.open(g.address))
+            link.title = 'Open group ' + g.name
+            links.append(link)
+          }
+          if (links.childElementCount) line.append(links)
+          if (focus) line.setAttribute('aria-current', 'true')
+        }
         this.el('#identity').textContent = '@' + identity.handle + ' · ' + identity.chain
         this.el('#rootNotice').hidden = rootAvailable
-        this.el('#filter').hidden = !group
-        this.el('#filter').textContent = group ? group.name + ' ×' : ''
+        this.el('#filter').hidden = !group && !focus
+        this.el('#filter').textContent = group ? group.name + ' ×' : focus ? 'Show all keys ×' : ''
         const local = this.el('#local')
         local.replaceChildren()
-        for (const address of held.filter(a => (!group || members.has(a)) && !keys.some(k => k.key === a))) {
-          const item = document.createElement('article')
-          const register = button('Register key', () => this.perform(register, async () => add(await client.passkey(address))))
-          item.append('Browser key · ' + address.slice(0, 10) + '…' + address.slice(-6) + ' ', register)
-          local.append(item)
-        }
         const body = this.el('tbody')
         body.replaceChildren()
+        const saved = new Set(keys.map(k => k.key.toLowerCase()))
         for (const entry of keys)
-          if (!group || members.has(entry.key)) render(entry, identity.address, held.includes(entry.key))
-        this.el('#empty').hidden = !!body.children.length
-        this.el('#empty').textContent = group ? 'No registered keys in this group.' : 'No key entries yet.'
-        for (const key of members) {
-          if (keys.some(k => k.key === key) || held.includes(key)) continue
+          if (visible(entry.key)) memberships(render(entry, identity.address, held.includes(entry.key)), entry.key)
+        const other = new Map([...held, ...groups.flatMap(g => g.members ?? [])].map(key => [key.toLowerCase(), key]))
+        if (focus && !other.has(focus)) other.set(focus, selected.slice(4))
+        for (const [id, key] of other) {
+          if (saved.has(id) || !visible(key)) continue
           const member = document.createElement('article')
-          member.append('Group member without an entry', values('ETH address', key),
-            button('Add entry', () => add({ key, publicKey: '0x', name: '', walletId: '' })))
+          member.className = 'entry'
+          const browser = held.includes(key)
+          const register = button('Register key', () => this.perform(register, async () => add(await client.passkey(key))))
+          member.append(visualKey(key, undefined, 36), browser ? 'Browser key' : 'No saved entry',
+            browser ? register : button('Add entry', () => add({ key, publicKey: '0x', name: '', walletId: '' })),
+            values('ETH address', key))
+          memberships(member, key)
           local.append(member)
         }
+        this.el('#empty').hidden = !!(body.children.length || local.children.length)
+        this.el('#empty').textContent = group ? 'No keys in this group.' : 'No key entries yet.'
       } catch (e) { error.textContent = String(e) }
     }
     editor(dialog, async () => {

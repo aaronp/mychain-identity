@@ -1,3 +1,5 @@
+import { contactPicker, pickerStyle } from './contact-picker'
+import { linkStyle } from './key-link'
 import { contactKeys } from './contact-keys'
 import { contactFilter } from './contact-filter'
 import { actions, editor } from './contact-editor'
@@ -60,10 +62,14 @@ customElements.define('mychain-address-book', class extends Panel {
 
   bind({ app, runtime, pod, appBar }: PodTarget) {
     const client = app.runtime(runtime).get(api, { pod })
-    this.root.innerHTML = style + editor
+    this.root.innerHTML = style + linkStyle + pickerStyle + editor
     const dialog = this.el<HTMLDialogElement>('dialog')
     const form = this.el<HTMLFormElement>('form')
-    const signing = contactKeys({ app, runtime, pod }, this.el('#signing'))
+    const signing = contactKeys({ app, runtime, pod }, this.el('#signing'), () => {
+      if (!discard()) return false
+      dialog.close()
+      return true
+    })
     const stage = this.el('#graph')
     const toolbar = document.createElement('div')
     const bar = toolbar.attachShadow({ mode: 'open' })
@@ -84,6 +90,7 @@ customElements.define('mychain-address-book', class extends Panel {
     let data: NetworkData
     let focus = ''
     let current: Person | undefined
+    let selectedMembers: () => string[] = () => []
     let busy = false
     let dirty = false
     toolbar.inert = true
@@ -136,7 +143,20 @@ customElements.define('mychain-address-book', class extends Panel {
       name.value = person?.name ?? ''
       name.placeholder = creating ? 'Name, @username or profile URL' : 'Name'
       kind.selectedIndex = person?.kind ?? type
-      const updateKind = () => { this.el('#kind').textContent = kind.value }
+      const members = this.el('#members')
+      const people = this.el('#people')
+      people.replaceChildren()
+      const updateKind = () => {
+        this.el('#kind').textContent = kind.value
+        members.hidden = !creating || kind.selectedIndex !== 1
+        if (members.hidden || people.childElementCount) return
+        const byId = new Map(rows.contacts.map(row => [row.entity, row]))
+        const ancestors = new Set<string>()
+        for (let id = parent; byId.has(id) && !ancestors.has(id); id = byId.get(id)!.parent) ancestors.add(id)
+        selectedMembers = contactPicker(people, rows.contacts.filter(c => !ancestors.has(c.entity)), [],
+          id => byId.get(byId.get(id)!.parent)?.name ?? '',
+          ids => { this.el('#selected').textContent = ids.length + ' selected' })
+      }
       kind.onchange = updateKind
       updateKind()
       const badge = this.el('#badge')
@@ -221,7 +241,8 @@ customElements.define('mychain-address-book', class extends Panel {
       const text = save.textContent
       save.textContent = 'Saving…'
       try {
-        await client.edit(change)
+        const warning = await client.edit(change)
+        if (warning) message.textContent = warning
         if (['add','update','remove'].includes(change.action)) dialog.close()
         return true
       } catch (e) {
@@ -244,7 +265,8 @@ customElements.define('mychain-address-book', class extends Panel {
         return
       }
       try {
-        void write({ action: current ? 'update' : 'add', target: current?.entity ?? '', other: parents.value, fields: readFields(form) })
+        void write({ action: current ? 'update' : 'add', target: current?.entity ?? '', other: parents.value, fields: readFields(form),
+          members: !current && kind.selectedIndex === 1 ? selectedMembers() : [] })
       } catch (e) {
         section('details')
         error.textContent = e instanceof Error ? e.message : String(e)

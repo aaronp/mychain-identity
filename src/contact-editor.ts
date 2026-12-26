@@ -77,6 +77,11 @@ export const editor = `<style>
             <label>Type<select name="kind"><option>Person</option><option>Group</option><option>Device</option></select></label>
           </div>
           <p id="hint">Enter a name, @username or shared profile URL.</p>
+          <div id="members" hidden>
+            <strong>Group members</strong>
+            <small>Selected contacts move under this group in the hierarchy. Their keys and access stay unchanged.</small>
+            <div id="people"></div><small id="selected" role="status"></small>
+          </div>
           <label>Nickname<input name="nickname"></label>
           <label>Notes<textarea name="notes" rows="3"></textarea></label>
           <small>Chain readers can see notes and previous edits.</small>

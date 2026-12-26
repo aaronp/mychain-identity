@@ -215,6 +215,9 @@ platform root to test onboarding and the workspace against a local host.
 
 **Keys** has two Nano panels. Choose a group in **Key groups** to filter
 the entries or **All keys** to clear the selection. **Manage** opens Groups.
+Choose a membership on a key to expand its group. Select a key in Groups,
+Contacts or Chain Access to see it in Keys. When no public key is recorded,
+the icon uses the Ethereum address.
 Keys, Groups and Chain Access use the SDK’s group inventory. It combines
 ChainAccess roles and registered key groups with named `groups/` contracts,
 once per address. A key can be a member without a directory entry.
@@ -252,12 +255,17 @@ assignments save separately from edits to the contact card.
   the group under `groups/<name>`. Chain admins manage its membership. Each
   additional member takes a separate transaction. If a write fails, check
   the group before adding missing members.
-- **Add entity group** stores contact references in `contact-groups`. The
+- **Add contact list** stores contact references in `contact-groups`. The
   contact owner manages these groups. Each group accepts 1–32 contacts,
   each with up to 16 local keys. A shared signing address appears once.
   Contacts without keys stay in the group and contribute no addresses.
   Changing a contact’s local keys updates every group containing it.
   Remove the contact from groups and clear assignments before deleting it.
+
+**Contacts → New group** creates a parent in the contact hierarchy. Search
+and check existing contacts to move them under the new parent. Selections
+survive searches. Each move is a separate transaction. To keep the hierarchy
+unchanged, use **Groups → Add contact list**.
 
 Contact hierarchy and links do not grant membership. Neither group type
 automatically grants permissions. Removing a key directory entry leaves

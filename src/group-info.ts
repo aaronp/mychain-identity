@@ -38,3 +38,41 @@ export function groupDetails(name: string, address: string, origin: GroupOrigin)
   }
   return details
 }
+
+export const groupStyle = `<style>
+  .group-choice{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:transparent;color:inherit}
+  .group-choice:disabled{cursor:default}
+  .group-choice:hover{background:#8995aa15}
+  .group-choice[aria-pressed=true]{background:light-dark(#def5ed,#123e34);color:light-dark(#096454,#a6efd9)}
+  .group-choice em{display:block;line-height:1.4;font-style:normal;font-size:12px;font-weight:400;opacity:.8}
+  .group-choice .count{font-size:12px;font-variant-numeric:tabular-nums;padding:2px 7px;background:#8995aa22;border-radius:12px}
+  .group-choice{flex:1;min-width:0}
+</style>`
+
+export function groupChoice(name: string, origin: string, count: number | string | undefined,
+  active: boolean, select: () => void) {
+  const item = document.createElement('button')
+  item.className = 'group-choice'
+  item.type = 'button'
+  item.onclick = select
+  item.setAttribute('aria-label', name)
+  item.setAttribute('aria-pressed', String(active))
+  const text = document.createElement('span')
+  const label = document.createElement('span')
+  label.textContent = name
+  text.append(label)
+  if (origin) {
+    const kind = document.createElement('em')
+    kind.textContent = origin
+    text.append(kind)
+  }
+  item.append(text)
+  if (count !== undefined) {
+    const total = document.createElement('span')
+    total.className = 'count'
+    total.textContent = String(count)
+    item.append(total)
+  }
+  item.setAttribute('aria-description', [origin, count].filter(v => v !== undefined).join(' · '))
+  return item
+}

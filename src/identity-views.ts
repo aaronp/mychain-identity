@@ -3,13 +3,62 @@ import 'visual-icons/elements'
 import './chains-view'
 import './explorer-view'
 import './identity-contacts'
-import { AvatarInput, avatarSource, type PodTarget, tablePanel, Panel, style } from '../platform/views'
-import { personalProfilePod } from './pods'
+import { AvatarInput, avatarSource, type PodTarget, tablePod, tablePanel, Panel, style } from '../platform/views'
+import { groupChoice, groupStyle } from './group-info'
+import { button, keyStyle } from './key-views'
+import { keyLink, linkStyle } from './key-link'
+import { groupManagerPod, identityKeyPod, keyFilterPod, personalProfilePod } from './pods'
 
 customElements.define('identity-permissions', tablePanel('Permissions', 'Chain Access',
   'Select a group to see which keys can read, write or deploy on your chain.'))
-customElements.define('identity-groups', tablePanel('Groups', 'Key groups',
-  'Select a group to see its permissions. Manage admins in My chains and named groups in Groups.', { rowKind: 'group' }))
+// Keep permission filtering on the table pod's block snapshot. Key entries only supply labels and icons.
+customElements.define('identity-groups', class extends Panel {
+  bind({ app, runtime, pod }: PodTarget) {
+    const host = app.runtime(runtime)
+    const groups = host.get(tablePod('Groups').interface, { pod })
+    const directory = host.get(identityKeyPod().interface, { pod: 'keys' })
+    const keys = host.get(keyFilterPod().interface, { pod: 'keyFilter' })
+    const manager = host.get(groupManagerPod().interface, { pod: 'keyGroups' })
+    this.root.innerHTML = style + keyStyle + linkStyle + groupStyle + `<style>
+      main{padding:16px}article{border-top:1px solid #8995aa44;padding:12px 0}
+      button{font-size:13px;padding:6px 10px}header{flex-wrap:nowrap}
+    </style><main><header><h2>Key groups</h2><button class="secondary" hidden>Clear selection ×</button></header>
+      <p role="status"></p><div id="groups"></div></main>`
+    const clear = this.el('button')
+    clear.onclick = () => groups.select('')
+    let revision = 0
+    return { changed: () => groups.changed(), update: async () => {
+      const ticket = ++revision
+      const state = await groups.status()
+      const { keys: entries } = await directory.list().catch(() => ({ keys: [] }))
+      if (ticket !== revision) return
+      clear.hidden = !state.filter
+      this.el('[role=status]').textContent = state.error || (state.busy ? 'Loading…' :
+        !state.table.rows.length ? 'No matching groups.' : '')
+      const body = this.el('#groups')
+      body.replaceChildren()
+      for (const [names, members, kind] of state.table.rows) {
+        const group = names?.find(n => n.ref?.startsWith('group:'))
+        const ref = group?.ref
+        if (!ref || !group) continue
+        const row = document.createElement('article')
+        const header = document.createElement('header')
+        const active = state.filter === ref
+        const count = members?.filter(m => m.ref?.startsWith('key:')).length
+        const select = groupChoice(group.text, kind?.[0]?.text ?? '', count || undefined, active,
+          () => groups.select(active ? '' : ref))
+        select.title = 'Filter permissions'
+        header.append(select, button('Manage', () => manager.open(ref.slice(6))))
+        const chips = document.createElement('div')
+        chips.className = 'chips'
+        for (const member of members ?? []) chips.append(member.ref?.startsWith('key:')
+          ? keyLink(entries, member.text, key => keys.open(key)) : member.text)
+        row.append(header, chips)
+        body.append(row)
+      }
+    } }
+  }
+})
 
 // AvatarInput commits every completed upload, capture, URL or removal through value.
 // Loading a saved photo must never start another write.

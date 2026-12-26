@@ -1,8 +1,10 @@
 import type { PodTarget } from '../platform/views'
-import { identityKeyPod, type ContactNetwork } from './pods'
+import { keyLink } from './key-link'
+import { keyFilterPod, identityKeyPod, type ContactNetwork } from './pods'
 
 // A separate commit keeps editing a card from inadvertently rotating a signing key.
-export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
+export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement, leave: () => boolean) {
+  const filter = app.runtime(runtime).get(keyFilterPod().interface, { pod: 'keyFilter' })
   const client = app.runtime(runtime).get(identityKeyPod().interface, { pod: 'keys' })
   return async (person?: ContactNetwork['self']) => {
     root.hidden = !person
@@ -54,7 +56,7 @@ export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
           remove.className = 'secondary'
           remove.textContent = 'Unassign'
           remove.onclick = () => save(current.filter(k => k !== key))
-          line.append(choices.get(key) || 'Signing address', code, remove)
+          line.append(keyLink(directory.keys, key, address => { if (leave()) void filter.open(address) }), code, remove)
           list.append(line)
         }
         select.replaceChildren(new Option('Choose a key', ''))

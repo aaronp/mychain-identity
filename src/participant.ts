@@ -13,8 +13,8 @@ export function participantApp(workspace: ChainWorkspace, book: AddressBook, ui:
   const directory = directoryPod(undefined, workspace.tables)
   const permissions = tablePod('Permissions', {}, ['group'])
   const groups = tablePod('Groups', {}, ['group', 'key'])
-  const keyGroups = groupManagerPod()
-  const keyFilter = keyFilterPod(() => ui.navigation?.open('groups'))
+  const keyGroups = groupManagerPod(() => ui.navigation?.open('groups'))
+  const keyFilter = keyFilterPod(() => ui.navigation?.open('keys'))
   const nano = Nano.app('mychain').use({ appHost, chain, wallet, profile, contacts, myChains, explorer: historyPod(history), directory, permissions, groups, keys, keyGroups, keyFilter })
     .subscribe(
       keys.events.changed.andThen(keyGroups.actions.refresh),

@@ -1,11 +1,12 @@
 import { publicationControls, publicationDialog } from './group-publication'
 import { Panel, style, type PodTarget } from '../platform/views'
-import { groupManagerPod, identityKeyPod, addressBookPod, type KeyDirectory, type KeyEntry } from './pods'
+import { keyLink, linkStyle, visualKey } from './key-link'
+import { keyFilterPod, groupManagerPod, identityKeyPod, addressBookPod, type KeyDirectory, type KeyEntry } from './pods'
 import { groupDetails } from './group-info'
+import { contactPicker, pickerStyle } from './contact-picker'
 import { parseCard } from './contact-card'
 
 const api = identityKeyPod().interface
-const short = (value: string) => value.slice(0, 8) + '…' + value.slice(-6)
 export function button(label: string, click: () => void) {
   const b = document.createElement('button')
   b.type = 'button'
@@ -75,33 +76,33 @@ customElements.define('identity-directory', class extends Panel {
     const changes = host.get(groupManagerPod().interface, { pod })
 
     const client = host.get(api, { pod: 'keys' })
+    const filterKeys = host.get(keyFilterPod().interface, { pod: 'keyFilter' })
     const contacts = host.get(addressBookPod().interface, { pod: 'contacts' })
-    this.root.innerHTML = style + keyStyle + `<style>
+    this.root.innerHTML = style + keyStyle + linkStyle + pickerStyle + `<style>
       summary{font-weight:650;cursor:pointer}
       summary small{font-size:12px;opacity:.78}
       td details{overflow-wrap:anywhere}td details div{font-size:12px;margin-top:6px}
       .chips{margin:3px 0}
       .chips button{font-size:13px;padding:6px 10px}
     </style><main>
-      <h1>Groups</h1><p>Organize signing keys on your identity chain. Creating a group grants no permissions.</p>
+      <h1>Groups</h1>
       <p role="alert"></p>
-      <section><header><h2>Contact lists</h2><button id="newSet">Add contact list</button></header>
-        <p>Contact lists are private to this chain. Only key groups can grant access or publish a team profile.</p>
-        <table><thead><tr><th>Group</th><th>Contacts</th><th>Assigned keys</th><th></th></tr></thead><tbody id="sets"></tbody></table>
-        <small id="noSets" hidden>No contact lists yet. Assign keys to contacts in Profile &amp; keys.</small>
-      </section>
       <section>
       <header><h2>Key groups</h2><button id="add">Add group</button></header>
-      <p>Direct groups keep the addresses you choose. Resolved groups follow changes to their source groups. Expand a name to see who manages it.</p>
+      <p>Creating a group grants no access. Expand a group to see who manages it.</p>
 
-      <table><thead><tr><th>Group</th><th>Members</th><th>Profile</th><th></th></tr></thead><tbody></tbody></table>
-      <small id="noKeys" hidden>No explicit groups yet.</small></section>
+      <table><thead><tr><th>Group</th><th>Members</th><th>Profile</th><th></th></tr></thead><tbody id="groups"></tbody></table>
+      <small id="noKeys" hidden>No key groups yet.</small></section>
+      <section><header><h2>Contact lists</h2><button id="newSet">Add contact list</button></header>
+        <p>Private to this chain. Contact lists grant no access.</p>
+        <table><thead><tr><th>Group</th><th>Contacts</th><th>Assigned keys</th><th></th></tr></thead><tbody id="sets"></tbody></table>
+        <small id="noSets" hidden>No contact lists yet.</small>
+      </section>
       ${publicationDialog}
       <dialog id="entities" aria-labelledby="setTitle"><form>
         <h2 id="setTitle"></h2>
         <label>Contact list name<input type="text" required maxlength="40"></label>
-        <label>Search contacts<input type="search" placeholder="Name, nickname or @handle"></label>
-        <div class="choices"></div>
+        <div id="people"></div>
         <h3>Assigned addresses</h3><p>These follow your local contact assignments. Remote key changes won’t update this set.</p><div class="chips"></div>
         <small id="preview"></small><p role="alert"></p>
         <footer><button type="button" class="secondary">Cancel</button><button type="submit">Save group</button></footer>
@@ -160,7 +161,7 @@ customElements.define('identity-directory', class extends Panel {
         const code = document.createElement('code')
         code.textContent = key.key
         title.append(code)
-        label.append(input, title)
+        label.append(input, visualKey(key.key, key.publicKey), title)
         const item = document.createElement('div')
         item.className = 'candidate'
         item.append(label)
@@ -220,68 +221,41 @@ customElements.define('identity-directory', class extends Panel {
     const load = async () => {
       const ticket = ++revision
       error.textContent = ''
-      const [data, network, associations] = await Promise.all([client.list(), contacts.list(), client.associations()])
+      const [data, network, associations, selectedGroup] = await Promise.all([client.list(), contacts.list(), client.associations(), changes.selected()])
       const published = await client.published([
         ...data.groups.filter(g => g.kind === 'explicit').map(g => ({ kind: 'explicit' as const, name: g.name })),
       ])
       if (ticket !== revision) return
       directory = data
-      const body = this.el('section:last-of-type tbody')
+      const body = this.el('#groups')
       body.replaceChildren()
       this.el('#noKeys').hidden = !!data.groups.length
       this.el('#noSets').hidden = !!associations.sets.length
-      const display = (key: string) => data.keys.find(k => k.key === key)?.name || short(key)
+      const link = (key: string) => keyLink(data.keys, key, address => filterKeys.open(address))
       const sets = this.el('#sets')
       sets.replaceChildren()
       const assigned = new Map(associations.bindings.map(b => [b.entity, b.keys]))
       const renderKeys = (container: HTMLElement, members: string[]) => {
         container.replaceChildren()
-        for (const key of members) {
-          const chip = button(display(key), () => { chip.textContent = chip.textContent === key ? display(key) : key })
-          chip.title = key
-          container.append(chip)
-        }
+        for (const key of members) container.append(link(key))
         if (!container.childElementCount) container.append('No assigned keys')
       }
       const setDialog = this.el<HTMLDialogElement>('#entities')
       const groupName = this.el<HTMLInputElement>('#entities input[type=text]')
-      const find = this.el<HTMLInputElement>('#entities input[type=search]')
-      const options = this.el('#entities .choices')
-      const selected = () => Array.from(options.querySelectorAll<HTMLInputElement>('input:checked'), el => el.value)
       const editSet = (existing?: typeof associations.sets[number]) => {
         this.el('#setTitle').textContent = existing ? 'Edit contact list' : 'Add contact list'
         this.el('#entities [role=alert]').textContent = ''
         groupName.value = existing?.name ?? ''
         groupName.disabled = !!existing
-        find.value = ''
-        options.replaceChildren()
-        const refresh = () => {
-          const ids = selected()
-          for (const option of Array.from(options.children) as HTMLElement[])
-            option.hidden = !option.textContent?.toLowerCase().includes(find.value.trim().toLowerCase())
-          // Only an unsaved selection needs a local preview.
-          const draft = [...new Set(ids.flatMap(id => assigned.get(id) ?? []))]
-          renderKeys(this.el('#entities .chips'), draft)
-          const missing = ids.filter(id => !assigned.get(id)?.length).length
-          this.el('#preview').textContent = ids.length + ' selected · ' + draft.length + ' distinct keys' +
-            (missing ? ' · ' + missing + ' without keys' : '')
-        }
-        for (const person of network.contacts) {
-          const card = parseCard(person.details)
-          const label = document.createElement('label')
-          label.className = 'choice'
-          const input = document.createElement('input')
-          input.type = 'checkbox'
-          input.value = person.entity
-          input.checked = existing?.entities.includes(person.entity) ?? false
-          const text = document.createElement('span')
-          text.textContent = [person.name, card.nickname, card.handle && '@' + card.handle, card.profileURL && new URL(card.profileURL).host].filter(Boolean).join(' · ')
-          label.append(input, text, (assigned.get(person.entity)?.length || 0) + ' keys')
-          options.append(label)
-        }
-        if (!network.contacts.length) options.append('Add a contact in Contacts first.')
-        find.oninput = options.onchange = refresh
-        refresh()
+        const selected = contactPicker(this.el('#people'), network.contacts, existing?.entities ?? [],
+          id => (assigned.get(id)?.length || 0) + ' keys', ids => {
+            // Only an unsaved selection needs a local preview.
+            const draft = [...new Set(ids.flatMap(id => assigned.get(id) ?? []))]
+            renderKeys(this.el('#entities .chips'), draft)
+            const missing = ids.filter(id => !assigned.get(id)?.length).length
+            this.el('#preview').textContent = ids.length + ' selected · ' + draft.length + ' distinct keys' +
+              (missing ? ' · ' + missing + ' without keys' : '')
+          })
         editor(setDialog, async () => {
           const entities = selected()
           if (!entities.length || entities.length > 32 || !groupName.value.trim()) throw Error('Enter a name and select 1–32 contacts.')
@@ -306,20 +280,25 @@ customElements.define('identity-directory', class extends Panel {
       }
       for (const g of data.groups) {
         const title = groupDetails(g.name, g.address, g.origin)
+        const showGroup = (tr: HTMLElement) => {
+          if (selectedGroup.toLowerCase() !== g.address.toLowerCase()) return
+          tr.dataset.selected = ''
+          title.open = true
+          requestAnimationFrame(() => tr.scrollIntoView({ block: 'nearest' }))
+        }
         const chips = document.createElement('div')
+        chips.className = 'chips'
         if (g.kind !== 'explicit' || !g.members || g.everyone) {
           if (g.everyone) chips.append('Everyone')
           else if (!g.members) chips.append('Member list unavailable')
           else renderKeys(chips, g.members)
-          row(body, title, chips, '—', g.kind === 'admins' ? 'Manage in My chains' : 'Chain Access')
+          showGroup(row(body, title, chips, '—', g.kind === 'admins' ? 'Manage in My chains' : 'Chain Access'))
           continue
         }
         for (const key of g.members) {
           const entry = document.createElement('div')
           entry.className = 'chips'
-          const member = button(display(key), () => { member.textContent = member.textContent === key ? display(key) : key })
-          member.title = key
-          entry.append(member)
+          entry.append(link(key))
           if (g.managedByAdmins && g.members.length > 1) {
             const remove = button('×', async () => {
               try { await client.edit({ action: 'member', name: g.name, address: g.address, key, remove: true }); await load() }
@@ -331,8 +310,8 @@ customElements.define('identity-directory', class extends Panel {
           chips.append(entry)
         }
         const url = published.find(p => p.kind === 'explicit' && p.name === g.name)?.url
-        row(body, title, chips, profile({ kind: 'explicit', name: g.name }, url),
-          g.managedByAdmins ? button('Add member', () => open(g)) : 'Managed elsewhere')
+        showGroup(row(body, title, chips, profile({ kind: 'explicit', name: g.name }, url),
+          g.managedByAdmins ? button('Add member', () => open(g)) : 'Managed elsewhere'))
       }
     }
     editor(dialog, async () => {

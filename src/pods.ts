@@ -13,6 +13,7 @@ const editContact = Type.Object({
   action: Type.Union([Type.Literal('add'), Type.Literal('update'), Type.Literal('move'), Type.Literal('connect'),
     Type.Literal('disconnect'), Type.Literal('remove'), Type.Literal('removeLegacy')]),
   target: Type.String(), other: Type.String(),
+  members: Type.Optional(Type.Array(Type.String())),
   fields: Type.Optional(Type.Object({ name: Type.String(), kind: Type.Number(), details: Type.String() })),
 })
 export type ContactNetwork = Static<typeof network>
@@ -20,7 +21,7 @@ export type ContactEdit = Static<typeof editContact>
 export type AddressBook = {
   lookup(handle: string): Promise<string | null>
   list(): Promise<ContactNetwork>
-  edit(change: ContactEdit): Promise<void>
+  edit(change: ContactEdit): Promise<void | string>
 }
 
 export function addressBookPod(book?: AddressBook) {
@@ -32,10 +33,10 @@ export function addressBookPod(book?: AddressBook) {
     .emit('changed', Type.Null())
     .action('lookup', Type.String(), Type.Union([Type.String(), Type.Null()]), handle => current().lookup(handle))
     .action('list', network, () => current().list())
-    .action('edit', editContact, Type.Null(), async (change, { publish }) => {
-      await current().edit(change)
+    .action('edit', editContact, Type.String(), async (change, { publish }) => {
+      const warning = await current().edit(change)
       await publish('changed', null)
-      return null
+      return warning || ''
     })
 }
 
@@ -191,7 +192,7 @@ export function historyPod(read?: HistoryReader) {
 }
 
 // Only the selection lives in Nano. Both panels read the same chain directory.
-export function keyFilterPod(manage?: () => void) {
+export function keyFilterPod(open?: () => void) {
   return Nano.create('mychain.KeyFilter')
     .state(() => ({ address: '' }))
     .emit('changed', Type.Null())
@@ -205,12 +206,25 @@ export function keyFilterPod(manage?: () => void) {
       await publish('changed', null)
       return null
     })
-    .action('manage', Type.Null(), () => { manage!(); return null })
+    .action('open', Type.String(), Type.Null(), async (key, { state, publish }) => {
+      state.address = 'key:' + key
+      await publish('changed', null)
+      open!()
+      return null
+    })
 }
 
-export function groupManagerPod() {
+export function groupManagerPod(open?: () => void) {
   return Nano.create('mychain.GroupManager')
     .emit('changed', Type.Null())
+    .state(() => ({ address: '' }))
+    .action('selected', Type.String(), ({ state }) => state.address)
+    .action('open', Type.String(), Type.Null(), async (address, { state, publish }) => {
+      state.address = address
+      await publish('changed', null)
+      open!()
+      return null
+    })
     .action('refresh', Type.Null(), Type.Null(), async (_, { publish }) => {
       await publish('changed', null)
       return null
