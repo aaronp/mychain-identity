@@ -12,9 +12,9 @@ function card(row: Person) {
   try { return parseCard(row.details) } catch { return {} }
 }
 function label(row: Person) {
-  const { handle, nickname } = card(row)
+  const { handle, nickname, profileURL } = card(row)
   const title = nickname ? row.name + ' (' + nickname + ')' : row.name
-  return handle ? title + ' · @' + handle : title
+  return handle ? title + ' · @' + handle + (profileURL ? ' · ' + new URL(profileURL).host : '') : title
 }
 
 function graph({ self, contacts, links }: ContactNetwork): NetworkData {

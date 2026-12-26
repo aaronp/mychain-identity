@@ -86,8 +86,8 @@ customElements.define('identity-directory', class extends Panel {
       <h1>Groups</h1><p>Organize signing keys on your identity chain. Creating a group grants no permissions.</p>
       <p role="alert"></p>
       <section><header><h2>Entity groups</h2><button id="newSet">Add entity group</button></header>
-        <p>Choose contacts. Their current local keys follow them into every group.</p>
-        <table><thead><tr><th>Group</th><th>Contacts</th><th>Resolved keys</th><th>Profile</th><th></th></tr></thead><tbody id="sets"></tbody></table>
+        <p>These sets use the addresses you assign locally. Editing a contact’s notes or remote profile won’t change membership.</p>
+        <table><thead><tr><th>Group</th><th>Contacts</th><th>Assigned keys</th><th>Profile</th><th></th></tr></thead><tbody id="sets"></tbody></table>
         <small id="noSets" hidden>No entity groups yet. Assign keys to contacts in Profile &amp; keys.</small>
       </section>
       <section>
@@ -102,7 +102,7 @@ customElements.define('identity-directory', class extends Panel {
         <label>Entity group name<input type="text" required maxlength="40"></label>
         <label>Search contacts<input type="search" placeholder="Name, nickname or @handle"></label>
         <div class="choices"></div>
-        <h3>Resolved keys</h3><div class="chips"></div>
+        <h3>Assigned addresses</h3><p>These follow your local contact assignments. Remote key changes won’t update this set.</p><div class="chips"></div>
         <small id="preview"></small><p role="alert"></p>
         <footer><button type="button" class="secondary">Cancel</button><button type="submit">Save group</button></footer>
       </form></dialog>
@@ -186,7 +186,7 @@ customElements.define('identity-directory', class extends Panel {
           const item = document.createElement('div')
           item.className = 'choice'
           const title = document.createElement('span')
-          title.textContent = [contact.name, card.nickname, card.handle && '@' + card.handle].filter(Boolean).join(' · ')
+          title.textContent = [contact.name, card.nickname, card.handle && '@' + card.handle, card.profileURL && new URL(card.profileURL).host].filter(Boolean).join(' · ')
           item.append(title)
           const assigned = local.bindings.find(b => b.entity === contact.entity)?.keys ?? []
           for (const key of assigned) option({ key, publicKey: '0x', name: title.textContent, walletId: 'Local' })
@@ -276,7 +276,7 @@ customElements.define('identity-directory', class extends Panel {
           input.value = person.entity
           input.checked = existing?.entities.includes(person.entity) ?? false
           const text = document.createElement('span')
-          text.textContent = [person.name, card.nickname, card.handle && '@' + card.handle].filter(Boolean).join(' · ')
+          text.textContent = [person.name, card.nickname, card.handle && '@' + card.handle, card.profileURL && new URL(card.profileURL).host].filter(Boolean).join(' · ')
           label.append(input, text, (assigned.get(person.entity)?.length || 0) + ' keys')
           options.append(label)
         }

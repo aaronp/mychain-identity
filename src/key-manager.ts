@@ -1,6 +1,8 @@
-import { GroupProfile, EntityGroups, IndexedDbKeyPersistence, KeyVault, UnlockProvider, english, generateMnemonic, mnemonicToAccount, getAddress, keyDirectory, signingAddress,
+import { GroupProfile, EntityGroups, IndexedDbKeyPersistence, KeyVault, UnlockProvider, english, generateMnemonic, mnemonicToAccount, getAddress, keyDirectory, reviewPermissions, signingAddress,
   requestSeed, simpleWalletKey, privateKeyToAccount, service, workerJson, type verifyInvitation } from '../platform/host'
-import { parseCard } from './contact-card'
+import { reviewMembership } from './membership-review'
+import { remoteContactId } from './entity-book'
+import { parseCard, profilePath, remoteSigningKeys } from './contact-card'
 import type { AddressBook, KeyManager } from './pods'
 
 // Keep recovery words in the top-level host. Only public material crosses the pod boundary.
@@ -74,15 +76,23 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
     async resolve(entity) {
       const contact = (await book.list()).contacts.find(c => c.entity === entity)
       if (!contact) throw Error('Refresh your contacts.')
-      const { handle } = parseCard(contact.details)
-      if (!handle || !/^[a-z0-9-]{1,32}$/.test(handle)) throw Error('No local directory handle.')
-      const data = await workerJson<{ owner: string; keys: { address: string; publicKey: string }[] }>(
-        base, 'GET', '/u/' + handle + '/keys')
-      if (getAddress(data.owner) !== getAddress(entity)) throw Error('Directory owner does not match this contact.')
-      return data.keys.map(({ address, publicKey }) => {
+      const { handle, profileURL } = parseCard(contact.details)
+      if (!handle || !/^[a-z0-9-]{1,32}$/.test(handle)) throw Error('No directory handle.')
+      const link = profilePath(profileURL || base + '/u/' + handle)
+      if (link.handle !== handle) throw Error('Profile handle changed.')
+      let keys: { address: string; publicKey: string }[]
+      if (link.origin !== base) {
+        if (remoteContactId(link.path) !== getAddress(entity)) throw Error('Remote profile link changed.')
+        keys = await remoteSigningKeys(link.path)
+      } else {
+        const data = await workerJson<{ owner: string; keys: typeof keys }>(base, 'GET', '/u/' + handle + '/keys')
+        if (getAddress(data.owner) !== getAddress(entity)) throw Error('Directory owner does not match this contact.')
+        keys = data.keys
+      }
+      return keys.map(({ address, publicKey }) => {
         if (!/^0x04[0-9a-f]{128}$/i.test(publicKey) || signingAddress(publicKey) !== getAddress(address))
           throw Error('Invalid published key.')
-        return { key: getAddress(address), name: contact.name, publicKey, walletId: '@' + handle }
+        return { key: getAddress(address), name: contact.name, publicKey, walletId: '@' + handle + ' · ' + link.origin }
       })
     },
     async edit(change) {
@@ -107,7 +117,9 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           const contact = (await book.list()).contacts.find(c => c.entity === change.entity)
           if (!contact) throw Error('Unknown contact')
           const addresses = change.keys.map(signingAddress)
+          const { profileURL } = parseCard(contact.details)
           confirmWrite('Replace signing addresses for ' + contact.name + '?\n' + contact.entity + '\n' +
+            (profileURL ? profileURL + '\n' : '') + 'These addresses stay fixed until you change them.\n' +
             (addresses.join('\n') || 'Clear all keys') + '\nEvery entity group containing this contact will change, including public groups.')
           await EntityGroups.assign(chain, getAddress(contact.entity), addresses)
           break
@@ -132,9 +144,11 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           break
         case 'member': {
           const profile = await GroupProfile.read(chain, { kind: 'explicit', name: change.name }, prefix)
+          const review = reviewMembership(await reviewPermissions(chain), getAddress(change.address))
           const published = profile.published && profile.disclose !== 'metadata'
-          confirmWrite((change.remove ? 'Remove from ' : 'Add to ') + change.name + '?\n' + signingAddress(change.key) + '\nGroup ' + change.address +
+          confirmWrite((change.remove ? 'Remove from ' : 'Add to ') + change.name + '?\n' + signingAddress(change.key) + '\n' + review.message +
             (published ? '\nThis updates the public signing keys immediately.' : ''))
+          review.check(await reviewPermissions(chain))
           await dir.change(change.name, getAddress(change.address), change.key, change.remove)
           break
         }

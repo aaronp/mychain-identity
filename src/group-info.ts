@@ -27,6 +27,7 @@ export function groupDetails(name: string, address: string, origin: GroupOrigin)
   line(address)
   if ('manager' in origin && origin.manager !== zeroAddress) line('Managed by ' + origin.manager)
   if (origin.kind === 'resolved') {
+    line('Access follows key changes in each active signing group. The manager can change the sources.')
     if (!origin.sources) line('Sources unavailable')
     else if (!origin.sources.length) line('No sources')
     else for (const source of origin.sources) {

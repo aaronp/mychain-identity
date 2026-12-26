@@ -11,7 +11,7 @@ customElements.define('identity-chains', class extends Panel {
     this.root.innerHTML = style + `<style>
       :host{--accent:#096454}
       main{max-width:760px;margin:auto;padding:clamp(16px,4vw,38px)}
-      #adminGroup{overflow-wrap:anywhere}#adminGroup small{display:block}#adminGroup summary{cursor:pointer}
+      dialog details{overflow-wrap:anywhere}dialog details small{display:block;margin:2px 0}dialog summary{cursor:pointer}
       form.entry[hidden]{display:none}
       header,.entry{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
       header{justify-content:space-between;margin-bottom:20px}
@@ -130,8 +130,10 @@ customElements.define('identity-chains', class extends Panel {
         this.el('tbody').replaceChildren(...acl.entries.map(entry => {
           const row = document.createElement('tr')
           row.insertCell().textContent = entry.name
-          row.insertCell().textContent = group(entry.readers)
-          row.insertCell().textContent = group(entry.writers)
+          for (const address of [entry.readers, entry.writers]) {
+            const binding = acl.groups.find(g => g.address === address)
+            row.insertCell().append(binding ? groupDetails(group(address), address, binding.origin) : group(address))
+          }
           return row
         }))
         controls.disabled = controls.hidden = false

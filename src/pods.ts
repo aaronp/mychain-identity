@@ -153,7 +153,7 @@ const inventory = Type.Object({
   chains: Type.Array(Type.Object({ id: Type.String(), alias: Type.String(), welcome: Type.Boolean(), ready: Type.Boolean() })),
 })
 const permissions = Type.Object({
-  origin,
+  origin, groups: Type.Array(Type.Object({ address: Type.String(), origin })),
   signer: Type.String(), admins: Type.String(), members: Type.Array(Type.String()),
   defaults: Type.Array(Type.String()),
   entries: Type.Array(Type.Object({ name: Type.String(), readers: Type.String(), writers: Type.String(), target: Type.String() })),

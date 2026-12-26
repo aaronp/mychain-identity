@@ -53,6 +53,19 @@ function request(path: string, method = 'GET') {
   })
 }
 
+// Cross-host imports are snapshots. Never send local credentials, follow a
+// redirect to another directory, or combine replies from different owners.
+export async function remoteSigningKeys(path: string) {
+  const [profile, roster] = await Promise.all([request(path + '/profile.json'), request(path + '/keys')])
+  if (!profile.ok || !roster.ok) throw Error('Remote signing keys unavailable.')
+  const { owner } = await profile.json()
+  const data = await roster.json()
+  if (typeof owner !== 'string' || !/^0x[0-9a-f]{40}$/i.test(owner) ||
+      data?.owner?.toLowerCase() !== owner.toLowerCase() || !Array.isArray(data.keys))
+    throw Error('Remote profile and signing keys have different owners.')
+  return data.keys as { address: string; publicKey: string }[]
+}
+
 export async function publicProfile(path: string) {
   const response = await request(path + '/profile.json')
   if (response.status === 404) return null

@@ -5,6 +5,9 @@ import {
   directoryUser, service, type verifyInvitation, keccak256, toBytes,
 } from '../platform/host'
 
+// Remote directory addresses are scoped to the imported origin and handle.
+export const remoteContactId = (path: string) => getAddress('0x' + keccak256(toBytes(path)).slice(-40))
+
 export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verifyInvitation>>): AddressBook {
   const { id } = welcome
   const base = new URL(welcome.uri).origin
@@ -54,7 +57,7 @@ export function entityBook({ account, welcome }: Awaited<ReturnType<typeof verif
           if (!owner) throw Error('Username not found on this host.')
           if (owner === welcome.entity) throw Error('You are already at the centre of your network.')
           entity = owner
-        } else entity = getAddress('0x' + keccak256(toBytes(path)).slice(-40))
+        } else entity = remoteContactId(path)
         const imported = await importCard(path, handle, !local)
         name = imported.name
         Object.assign(card, imported.card)

@@ -1,4 +1,5 @@
-import { chainPermissions, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
+import { reviewPermissions, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
+import { reviewMembership } from './membership-review'
 import type { MyChains } from './pods'
 
 export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof verifyInvitation>>): MyChains {
@@ -41,8 +42,11 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
     list, closeAccess,
     async permissions(target) {
       try {
-        const { admins, members, defaults, entries, origin } = await chainPermissions(await registry(target))
-        return { signer: account.address, admins, origin, members: [...members], defaults: [...defaults],
+        const { admins, groups, defaults, entries } = await reviewPermissions(await registry(target))
+        const admin = groups.find(g => g.address === admins)
+        if (!admin?.members || admin.everyone) throw Error('Admin member list unavailable')
+        return { signer: account.address, admins, origin: admin.origin, members: admin.members, defaults: [...defaults],
+          groups: groups.map(({ address, origin }) => ({ address, origin })),
           entries: entries.map(({ name, target, readers, writers }) => ({ name, target, readers, writers })) }
       } catch (e) {
         if (grant?.id === target) closeAccess()
@@ -53,14 +57,16 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
       const key = getAddress(input.trim())
       if (key === zeroAddress || key === account.address) throw Error('Choose a different, nonzero wallet address.')
       const chain = await registry(target)
-      const { admins, origin } = await chainPermissions(chain)
-      if (origin.kind !== 'direct') throw Error('Administrator membership is managed elsewhere.')
+      const acl = await reviewPermissions(chain)
+      const admins = acl.admins
+      const review = reviewMembership(acl, admins)
       const runtime = await chain.public.getCode({ address: admins })
       if (!runtime || runtime === '0x') throw Error('Missing admin group.')
       const group = await chain.at(contract({ name: 'KeyGroup', ...KeyGroup, abi: hostingAbi.KeyGroup, runtime }), admins)
       if (!confirm((remove ? 'Remove ' : 'Grant ') + 'administrator access for ' + key + ' on ' +
-          known.get(target) + ' only?\n' + chain.uri + '\nAdministrators can change permissions and deploy contracts.'))
+          known.get(target) + ' only?\n' + chain.uri + '\n' + review.message))
         throw Error('Access change cancelled.')
+      review.check(await reviewPermissions(chain))
       const result = remove ? await group.remove(key) : await group.add(key)
       if (result.status !== 'mined') throw Error('reason' in result ? result.reason : result.status)
     },

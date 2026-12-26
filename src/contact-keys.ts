@@ -10,7 +10,7 @@ export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
     root.replaceChildren(panel)
     if (!person) return
     panel.innerHTML = `<h2>Signing keys</h2>
-      <p>Changes apply immediately to this contact’s entity groups.</p>
+      <p>Assigning an address updates this contact’s entity groups. It stays fixed even if the contact changes keys.</p>
       <div class="assigned"></div>
       <label>Saved key<select disabled><option>Loading…</option></select></label>
       <label>Other address or public key<input type="text" autocomplete="off" placeholder="0x…"></label>
@@ -27,7 +27,8 @@ export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
     try {
       const [directory, { bindings }] = await Promise.all([client.list(), client.associations()])
       let current = bindings.find(b => b.entity === person.entity)?.keys ?? []
-      const choices = new Map(directory.keys.map(k => [k.key, k.name]))
+      const saved = new Map(directory.keys.map(k => [k.key, k.name]))
+      let choices = new Map(saved)
       const save = async (keys: string[]) => {
         panel.inert = true
         status.textContent = 'Saving…'
@@ -65,11 +66,13 @@ export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
       panel.inert = false
       lookup!.onclick = async () => {
         panel.inert = true
+        choices = new Map(saved)
+        render()
         try {
           const published = await client.resolve(person.entity)
           for (const item of published) choices.set(item.key, 'Published · ' + item.walletId)
           render()
-          status.textContent = 'Published keys checked. Choose an available key to assign.'
+          status.textContent = 'Choose a published address to copy. Future key changes won’t be imported.'
         } catch { status.textContent = 'No verified public keys available for this contact.' }
         finally { panel.inert = false }
       }
