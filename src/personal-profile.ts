@@ -13,7 +13,8 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
     if (profile.entity !== welcome.entity || profile.keys !== welcome.keys || !await profile.canEdit())
       throw Error('This key no longer controls your profile. Sign in again.')
     const chain = await service.connectChain({ base, account }, id)
-    const saved = await ChainProfile.readIdentity(chain)
+    const state = await ChainProfile.identityState(chain)
+    const saved = state.raw
     const raw = saved || await profile.metadata()
     const fields = profileFields(raw)
     // Read legacy records only until the first personal save.
@@ -21,7 +22,8 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
       throw Error('This profile is linked to another chain. Open that identity to edit it.')
     const legacy = fields.identityChainId ? await ChainProfile.inspect(chain) : undefined
     const display = legacy?.published ? profileFields(legacy.display) : fields
-    const publishDisplay = fields.publishDisplay === true && (!legacy || legacy.published)
+    const publishDisplay = saved ? !!state.display : fields.publishDisplay === true && (!legacy || legacy.published)
+    const listed = saved ? state.listed : publishedSigningAddresses(raw)
     const data = {
       handle, base, address: account.address, publicKey: account.publicKey,
       firstSave: !saved && !legacy && !['publishDisplay', 'publishAvatar', 'publishSigningAddresses'].some(key => key in fields),
@@ -29,24 +31,24 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
       avatar: typeof display.avatar === 'string' ? display.avatar : '',
       publishDisplay,
       publishAvatar: publishDisplay && fields.publishAvatar !== false,
-      publishKey: publishedSigningAddresses(raw).includes(account.address),
-      revision: keccak256(toBytes(JSON.stringify([saved, raw, legacy]))),
+      publishKey: listed.includes(account.address),
+      revision: keccak256(toBytes(JSON.stringify([saved, raw, legacy, state.revision]))),
     }
-    return { data, saved, raw, fields, legacy, chain }
+    return { data, saved, listed, fields, legacy, chain, version: state.revision }
   }
   return {
     async read() { return (await load()).data },
     async save(change, revision) {
       const card = profileCard(change)
-      const { saved, data, fields, raw, legacy, chain } = await load()
+      const { saved, data, fields, listed, legacy, chain, version } = await load()
       if (revision !== data.revision) throw Error('Profile changed. Reopen it before saving.')
       const publishAvatar = change.publishDisplay && change.publishAvatar
       const updated = {
-        ...(saved ? fields : { publishSigningAddresses: publishedSigningAddresses(raw) }),
+        ...(saved ? fields : {}), publishSigningAddresses: listed,
         ...card, publishDisplay: change.publishDisplay, publishAvatar,
       }
       const next = setSigningAddressVisibility(encodeProfile(updated), account.address, change.publishKey)
-      if (next === saved) return data
+      if (next === saved && data.publishDisplay === change.publishDisplay && data.publishKey === change.publishKey) return data
       const withdraw = legacy?.published
       if (!confirm(['Save @' + handle + ' on your identity chain at ' + welcome.uri + '?',
         change.publishDisplay ? 'Display name will be public.' : 'Display name will be unlisted.',
@@ -57,7 +59,7 @@ export function personalProfile({ access, account, welcome }: Awaited<ReturnType
       if ((await load()).data.revision !== revision) throw Error('Profile changed. Reopen it before saving.')
       if (withdraw && legacy) await ChainProfile.save(chain, legacy, { ...card, publishDisplay: false },
         access.root === 'root' ? 'chains' : 'c')
-      onSaved(await ChainProfile.saveIdentity(chain, saved, next))
+      onSaved(await ChainProfile.saveIdentity(chain, saved, next, version))
       return (await load()).data
     },
   }

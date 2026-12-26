@@ -55,6 +55,9 @@ customElements.define('identity-profile', class extends Panel {
       code{font-size:13px;margin-top:3px}
       label,details{font-weight:600;margin:0}details>*:not(summary){font-weight:400;margin-top:12px}
       input[type=text]{font-weight:400;border-radius:8px}
+      #sharing{border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+      #sharing label{display:inline-flex;align-items:center;gap:6px;margin:4px 12px 4px 0;font-size:14px}
+      #sharing input{width:auto;margin:0;accent-color:var(--accent)}
       #explain,#status,[role=alert]{margin:0;font-size:13px}#status:empty,#links:empty{display:none}
       #status,a,summary{color:light-dark(#096454,#96ead2)}summary{font-size:13px}
       #share{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
@@ -65,7 +68,7 @@ customElements.define('identity-profile', class extends Panel {
       <form hidden>
         <header><h1>My profile</h1><div class="buttons">
           <select id="visibility" aria-label="Profile visibility" aria-describedby="explain">
-            <option value="public">Public</option><option value="private">Private</option>
+            <option value="public">Public</option><option value="private">Private</option><option value="custom">Custom</option>
           </select>
           <button type="submit">Save profile</button>
         </div></header>
@@ -87,6 +90,11 @@ customElements.define('identity-profile', class extends Panel {
             <button type="button" class="secondary" id="copy-key">Copy key</button>
           </div>
           <details><summary>Wallet address</summary><code id="address"></code></details>
+          <fieldset id="sharing" hidden><legend>Public fields</legend>
+            <label><input type="checkbox" id="showName"> Share display name</label>
+            <label><input type="checkbox" id="showPhoto"> Profile photo</label>
+            <label><input type="checkbox" id="showKey"> Current signing key</label>
+          </fieldset>
           <p id="explain"></p>
           <div id="share" hidden>
             <input aria-label="Public profile URL" type="text" readonly>
@@ -116,15 +124,24 @@ customElements.define('identity-profile', class extends Panel {
     const status = this.el('#status')
     const url = this.el<HTMLInputElement>('#share input')
     let record: Awaited<ReturnType<typeof client.read>>
+    const showName = this.el<HTMLInputElement>('#showName')
+    const showPhoto = this.el<HTMLInputElement>('#showPhoto')
+    const showKey = this.el<HTMLInputElement>('#showKey')
     const explain = () => {
+      this.el('#sharing').hidden = visibility.value !== 'custom'
+      showPhoto.disabled = !showName.checked
       visibility.classList.toggle('public', visibility.value === 'public')
       this.el('#explain').textContent = visibility.value === 'public'
         ? 'Saving makes your display name, photo and current public key visible to everyone.'
         : visibility.value === 'private'
         ? 'Saving unlists your name, photo and current key. Chain readers and past copies may still have access.'
-        : 'Your existing publication choices will be preserved. Choose Public or Private to change them together.'
+        : 'The photo requires a public display name. New signing keys stay private until you share them.'
     }
     visibility.onchange = explain
+    showName.onchange = () => {
+      if (!showName.checked) showPhoto.checked = false
+      explain()
+    }
     const render = (data: typeof record, draft = data.name) => {
       record = data
       this.el('#loading').hidden = true
@@ -143,11 +160,11 @@ customElements.define('identity-profile', class extends Panel {
       this.el('#key').textContent = data.publicKey.slice(0, 14) + '…' + data.publicKey.slice(-12)
       this.el('#key').title = data.publicKey
       this.el('#address').textContent = data.address
-      // Older profiles could publish each field independently. Preserve those choices on unrelated edits.
-      visibility.querySelector('[value=custom]')?.remove()
-      if (data.firstSave || (data.publishDisplay && data.publishKey && data.publishAvatar)) visibility.value = 'public'
-      else if (!data.publishDisplay && !data.publishKey) visibility.value = 'private'
-      else visibility.add(new Option('Custom', 'custom', true, true))
+      showName.checked = data.firstSave || data.publishDisplay
+      showPhoto.checked = data.publishAvatar
+      showKey.checked = data.publishKey
+      visibility.value = showName.checked && showPhoto.checked && showKey.checked ? 'public' :
+        !showName.checked && !showKey.checked ? 'private' : 'custom'
       explain()
       const path = data.base + '/u/' + data.handle
       this.el('#share').hidden = !data.publishDisplay && !data.publishKey
@@ -192,7 +209,7 @@ customElements.define('identity-profile', class extends Panel {
       void this.perform(this.el('button[type=submit]'), async () => {
         const publish = visibility.value === 'public'
         const options = visibility.value === 'custom'
-          ? { publishDisplay: record.publishDisplay, publishAvatar: record.publishAvatar, publishKey: record.publishKey }
+          ? { publishDisplay: showName.checked, publishAvatar: showName.checked && showPhoto.checked, publishKey: showKey.checked }
           : { publishDisplay: publish, publishAvatar: publish, publishKey: publish }
         render(await client.save({ revision: record.revision, change: {
           name: photoOnly ? record.name : draft, avatar: avatar.value, ...options,
