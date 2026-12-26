@@ -1,6 +1,7 @@
 import { publicationControls, publicationDialog } from './group-publication'
 import { Panel, style, type PodTarget } from '../platform/views'
 import { groupManagerPod, identityKeyPod, addressBookPod, type KeyDirectory, type KeyEntry } from './pods'
+import { groupDetails } from './group-info'
 import { parseCard } from './contact-card'
 
 const api = identityKeyPod().interface
@@ -76,7 +77,9 @@ customElements.define('identity-directory', class extends Panel {
     const client = host.get(api, { pod: 'keys' })
     const contacts = host.get(addressBookPod().interface, { pod: 'contacts' })
     this.root.innerHTML = style + keyStyle + `<style>
-      summary{font-weight:650}
+      summary{font-weight:650;cursor:pointer}
+      summary small{font-size:12px;opacity:.78}
+      td details{overflow-wrap:anywhere}td details div{font-size:12px;margin-top:6px}
       .chips{margin:3px 0}
       .chips button{font-size:13px;padding:6px 10px}
     </style><main>
@@ -89,7 +92,7 @@ customElements.define('identity-directory', class extends Panel {
       </section>
       <section>
       <header><h2>Key groups</h2><button id="add">Add group</button></header>
-      <p>Named groups keep the addresses you choose. Manage chain administrators in My chains.</p>
+      <p>Direct groups keep the addresses you choose. Resolved groups follow changes to their source groups. Expand a name to see who manages it.</p>
 
       <table><thead><tr><th>Group</th><th>Members</th><th>Profile</th><th></th></tr></thead><tbody></tbody></table>
       <small id="noKeys" hidden>No explicit groups yet.</small></section>
@@ -304,10 +307,7 @@ customElements.define('identity-directory', class extends Panel {
           profile({ kind: 'entity', name: set.name }, url), actions)
       }
       for (const g of data.groups) {
-        const title = document.createElement('details')
-        const summary = document.createElement('summary')
-        summary.textContent = g.name
-        title.append(summary, g.address)
+        const title = groupDetails(g.name, g.address, g.origin)
         const chips = document.createElement('div')
         if (g.kind !== 'explicit' || !g.members || g.everyone) {
           if (g.everyone) chips.append('Everyone')

@@ -1,6 +1,7 @@
 import 'visual-icons/elements'
 import { zeroAddress, Panel, style, type PodTarget } from '../platform/views'
 import { chainList } from '../vendor/chain-list'
+import { groupDetails } from './group-info'
 import { myChainsPod } from './pods'
 
 const api = myChainsPod().interface
@@ -10,6 +11,8 @@ customElements.define('identity-chains', class extends Panel {
     this.root.innerHTML = style + `<style>
       :host{--accent:#096454}
       main{max-width:760px;margin:auto;padding:clamp(16px,4vw,38px)}
+      #adminGroup{overflow-wrap:anywhere}#adminGroup small{display:block}#adminGroup summary{cursor:pointer}
+      form.entry[hidden]{display:none}
       header,.entry{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
       header{justify-content:space-between;margin-bottom:20px}
       header strong{font-size:20px}section{margin-bottom:26px;background:#09645408}
@@ -40,7 +43,7 @@ customElements.define('identity-chains', class extends Panel {
       <header><h2 id="accessTitle"></h2><button class="secondary" id="close">Close</button></header>
       <p id="accessStatus" role="status"></p><p id="accessError" role="alert"></p>
       <fieldset hidden>
-        <h3>Administrators</h3><div id="members"></div>
+        <h3>Administrators</h3><div id="adminGroup"></div><div id="members"></div>
         <form class="entry"><input required pattern="0x[a-fA-F0-9]{40}" aria-label="Wallet address" placeholder="Wallet address (0x…)" />
           <button>Add admin</button></form>
         <p>Changes apply to this chain only. Administrators can change permissions.</p>
@@ -105,6 +108,8 @@ customElements.define('identity-chains', class extends Panel {
         if (request !== current) return
         const group = (key: string) => key === zeroAddress ? 'Nobody' : key === acl.admins ? 'Administrators' :
           acl.entries.find(entry => entry.target === key)?.name || key
+        this.el('#adminGroup').replaceChildren(groupDetails('Admin group', acl.admins, acl.origin))
+        this.el('dialog form').hidden = acl.origin.kind !== 'direct'
         this.el('#members').replaceChildren(...acl.members.map(key => {
           const row = document.createElement('div')
           row.className = 'entry'
@@ -112,7 +117,7 @@ customElements.define('identity-chains', class extends Panel {
           code.textContent = key
           row.append(code)
           if (key.toLowerCase() === acl.signer.toLowerCase()) row.append(Object.assign(document.createElement('span'), { textContent: 'You' }))
-          else {
+          else if (acl.origin.kind === 'direct') {
             const remove = document.createElement('button')
             remove.className = 'secondary'
             remove.textContent = 'Remove'

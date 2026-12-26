@@ -66,7 +66,17 @@ export function personalProfilePod(port?: PersonalProfile) {
 export type IdentityKey = { handle: string; chain: string; address: string }
 
 const entry = Type.Object({ key: Type.String(), publicKey: Type.String(), name: Type.String(), walletId: Type.String() })
+const origin = Type.Union([
+  Type.Object({ kind: Type.Literal('direct'), manager: Type.String() }),
+  Type.Object({ kind: Type.Literal('resolved'), manager: Type.String(),
+    sources: Type.Union([Type.Null(), Type.Array(Type.Object({
+      entity: Type.String(), group: Type.String(), active: Type.Union([Type.Boolean(), Type.Null()]),
+    }))]) }),
+  Type.Object({ kind: Type.Union([Type.Literal('unknown'), Type.Literal('everyone')]) }),
+])
+export type GroupOrigin = Static<typeof origin>
 const group = Type.Object({
+  origin,
   name: Type.String(), address: Type.String(), everyone: Type.Boolean(), managedByAdmins: Type.Boolean(),
   kind: Type.Union([Type.Literal('admins'), Type.Literal('access'), Type.Literal('explicit')]),
   members: Type.Union([Type.Array(Type.String()), Type.Null()]),
@@ -140,6 +150,7 @@ const inventory = Type.Object({
   chains: Type.Array(Type.Object({ id: Type.String(), alias: Type.String(), welcome: Type.Boolean(), ready: Type.Boolean() })),
 })
 const permissions = Type.Object({
+  origin,
   signer: Type.String(), admins: Type.String(), members: Type.Array(Type.String()),
   defaults: Type.Array(Type.String()),
   entries: Type.Array(Type.Object({ name: Type.String(), readers: Type.String(), writers: Type.String(), target: Type.String() })),

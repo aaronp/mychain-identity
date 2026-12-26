@@ -1,5 +1,6 @@
 import { Panel, style, type PodTarget } from '../platform/views'
 import { identityKeyPod, keyFilterPod, type KeyEntry, type KeyDirectory } from './pods'
+import { groupLabel } from './group-info'
 import { button, editor, keyStyle } from './key-views'
 
 const api = identityKeyPod().interface
@@ -28,14 +29,14 @@ customElements.define('identity-key-filter', class extends Panel {
       nav button:disabled{cursor:default}
       nav button:hover{background:#8995aa15}
       nav [aria-pressed=true]{background:light-dark(#def5ed,#123e34);color:light-dark(#096454,#a6efd9)}
-      nav span{font-size:12px;font-variant-numeric:tabular-nums;padding:2px 7px;background:#8995aa22;border-radius:12px}
+      nav em{display:block;line-height:1.4;font-style:normal;font-size:12px;font-weight:400;opacity:.8}
+      nav span:last-child{font-size:12px;font-variant-numeric:tabular-nums;padding:2px 7px;background:#8995aa22;border-radius:12px}
       small{display:block;margin:12px}
       @container(max-width:170px){
         header h2{display:none}
         nav button,header button{font-size:12px;padding:7px 4px;gap:3px}
-        nav span{padding:1px 4px}
+        nav span:last-child{padding:1px 4px;display:block;margin:4px auto;width:fit-content}
         nav button{display:block;text-align:center}
-        nav span{display:block;margin:4px auto;width:fit-content}
       }
     </style><main>
       <header><h2>Key groups</h2><button class="secondary">Manage</button></header>
@@ -49,8 +50,17 @@ customElements.define('identity-key-filter', class extends Panel {
         const nav = this.el('nav')
         nav.replaceChildren()
         error.textContent = ''
-        const choice = (name: string, address: string, count: number | string) => {
+        const choice = (name: string, address: string, count: number | string, origin?: string) => {
           const item = button(name, () => filter.select(address))
+          if (origin) {
+            item.setAttribute('aria-label', name + ' ' + count)
+            item.setAttribute('aria-description', origin)
+            const text = document.createElement('span')
+            const kind = document.createElement('em')
+            kind.textContent = origin
+            text.append(name, kind)
+            item.replaceChildren(text)
+          }
           item.className = ''
           item.title = address
           item.disabled = typeof count === 'string'
@@ -64,7 +74,7 @@ customElements.define('identity-key-filter', class extends Panel {
         for (const group of directory.groups) for (const member of group.members ?? []) all.add(member)
         choice('All keys', '', all.size)
         for (const group of directory.groups)
-          choice(group.name, group.address, group.everyone ? 'Everyone' : group.members?.length ?? 'Unavailable')
+          choice(group.name, group.address, group.everyone ? 'Everyone' : group.members?.length ?? 'Unavailable', groupLabel(group.origin))
         this.el('small').hidden = !!directory.groups.length
       } catch (e) { error.textContent = String(e) }
     } }

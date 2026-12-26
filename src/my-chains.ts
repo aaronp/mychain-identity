@@ -1,4 +1,4 @@
-import { chainPermissions, ChainAccess, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
+import { chainPermissions, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
 import type { MyChains } from './pods'
 
 export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof verifyInvitation>>): MyChains {
@@ -41,8 +41,8 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
     list, closeAccess,
     async permissions(target) {
       try {
-        const { admins, members, defaults, entries } = await chainPermissions(await registry(target))
-        return { signer: account.address, admins, members: [...members], defaults: [...defaults],
+        const { admins, members, defaults, entries, origin } = await chainPermissions(await registry(target))
+        return { signer: account.address, admins, origin, members: [...members], defaults: [...defaults],
           entries: entries.map(({ name, target, readers, writers }) => ({ name, target, readers, writers })) }
       } catch (e) {
         if (grant?.id === target) closeAccess()
@@ -53,7 +53,8 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
       const key = getAddress(input.trim())
       if (key === zeroAddress || key === account.address) throw Error('Choose a different, nonzero wallet address.')
       const chain = await registry(target)
-      const admins = await chain.public.readContract({ address: chain.access!, abi: ChainAccess.abi, functionName: 'admins' })
+      const { admins, origin } = await chainPermissions(chain)
+      if (origin.kind !== 'direct') throw Error('Administrator membership is managed elsewhere.')
       const runtime = await chain.public.getCode({ address: admins })
       if (!runtime || runtime === '0x') throw Error('Missing admin group.')
       const group = await chain.at(contract({ name: 'KeyGroup', ...KeyGroup, abi: hostingAbi.KeyGroup, runtime }), admins)
