@@ -88,8 +88,11 @@ const associations = Type.Object({
   sets: Type.Array(Type.Object({ name: Type.String(), entities: Type.Array(Type.String()), members: Type.Array(Type.String()) })),
 })
 const groupRef = Type.Object({ kind: Type.Union([Type.Literal('explicit'), Type.Literal('entity')]), name: Type.String() })
-const profileFields = Type.Object({ name: Type.String(), description: Type.String() })
+const disclosure = Type.Union([Type.Literal('metadata'), Type.Literal('addresses'), Type.Literal('publicKeys')])
+export type Disclosure = Static<typeof disclosure>
+const profileFields = Type.Object({ name: Type.String(), description: Type.String(), disclose: disclosure })
 const publication = Type.Object({
+  legacy: Type.Boolean(), available: Type.Boolean(), hasDirectory: Type.Boolean(),
   ...profileFields.properties, keys: Type.Array(Type.Object({ address: Type.String(), publicKey: Type.String() })),
   revision: Type.String(), published: Type.Boolean(), url: Type.String() })
 const links = Type.Array(Type.Object({ ...groupRef.properties, url: Type.String() }))

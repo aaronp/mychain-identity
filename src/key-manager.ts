@@ -96,7 +96,9 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           const { group, revision, card } = change
           const kind = group.kind === 'entity' ? 'entity group' : 'key group'
           confirmWrite(card ? 'Publish ' + kind + ' “' + group.name + '” as “' + card.name + '”?\n' + card.description +
-            '\nAnyone can see the profile, current and future signing addresses and their registered public keys.' :
+            (card.disclose === 'metadata' ? '\nOnly the display name and description will be public.' :
+              '\nAnyone can see current and future signing addresses' +
+              (card.disclose === 'publicKeys' ? ' and their saved public keys.' : '.')) :
             'Withdraw the public profile and keys for ' + kind + ' “' + group.name + '”?')
           await GroupProfile.save(chain, group, revision, card, prefix)
           break
@@ -129,7 +131,8 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           await dir.create(change.name, change.members)
           break
         case 'member': {
-          const published = (await GroupProfile.read(chain, { kind: 'explicit', name: change.name }, prefix)).published
+          const profile = await GroupProfile.read(chain, { kind: 'explicit', name: change.name }, prefix)
+          const published = profile.published && profile.disclose !== 'metadata'
           confirmWrite((change.remove ? 'Remove from ' : 'Add to ') + change.name + '?\n' + signingAddress(change.key) + '\nGroup ' + change.address +
             (published ? '\nThis updates the public signing keys immediately.' : ''))
           await dir.change(change.name, getAddress(change.address), change.key, change.remove)
