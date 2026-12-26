@@ -63,18 +63,25 @@ export function personalProfilePod(port?: PersonalProfile) {
     })
 }
 
-export type IdentityKey = { handle: string; chain: string; address: string; handoff: string }
+export type IdentityKey = { handle: string; chain: string; address: string }
 
 const entry = Type.Object({ key: Type.String(), publicKey: Type.String(), name: Type.String(), walletId: Type.String() })
-const group = Type.Object({ name: Type.String(), address: Type.String(), members: Type.Array(Type.String()) })
-const directory = Type.Object({ keys: Type.Array(entry), groups: Type.Array(group) })
+const group = Type.Object({
+  name: Type.String(), address: Type.String(), everyone: Type.Boolean(), managedByAdmins: Type.Boolean(),
+  kind: Type.Union([Type.Literal('admins'), Type.Literal('access'), Type.Literal('explicit')]),
+  members: Type.Union([Type.Array(Type.String()), Type.Null()]),
+})
+const listedEntry = Type.Object({ ...entry.properties, source: Type.Union([Type.Literal('root'), Type.Literal('personal')]) })
+const directory = Type.Object({ rootAvailable: Type.Boolean(), keys: Type.Array(listedEntry), groups: Type.Array(group) })
 const associations = Type.Object({
   bindings: Type.Array(Type.Object({ entity: Type.String(), keys: Type.Array(Type.String()) })),
-  sets: Type.Array(Type.Object({ name: Type.String(), entities: Type.Array(Type.String()) })),
+  sets: Type.Array(Type.Object({ name: Type.String(), entities: Type.Array(Type.String()), members: Type.Array(Type.String()) })),
 })
 const groupRef = Type.Object({ kind: Type.Union([Type.Literal('explicit'), Type.Literal('entity')]), name: Type.String() })
 const profileFields = Type.Object({ name: Type.String(), description: Type.String() })
-const publication = Type.Object({ ...profileFields.properties, revision: Type.String(), published: Type.Boolean(), url: Type.String() })
+const publication = Type.Object({
+  ...profileFields.properties, keys: Type.Array(Type.Object({ address: Type.String(), publicKey: Type.String() })),
+  revision: Type.String(), published: Type.Boolean(), url: Type.String() })
 const links = Type.Array(Type.Object({ ...groupRef.properties, url: Type.String() }))
 export type GroupRef = Static<typeof groupRef>
 const edit = Type.Union([
@@ -97,6 +104,7 @@ export type KeyManager = {
   edit(change: Static<typeof edit>): Promise<void>
   resolve(entity: string): Promise<KeyEntry[]>
   associations(): Promise<Static<typeof associations>>
+  fromSeed(): Promise<KeyEntry>
   generate(): Promise<KeyEntry>
   local(): Promise<string[]>
   passkey(key: string): Promise<KeyEntry>
@@ -112,6 +120,7 @@ export function identityKeyPod(key?: IdentityKey, manager?: KeyManager) {
     .action('associations', associations, () => manager!.associations())
     .action('local', Type.Array(Type.String()), () => manager!.local())
     .action('passkey', Type.String(), entry, key => manager!.passkey(key))
+    .action('fromSeed', entry, () => manager!.fromSeed())
     .action('generate', entry, () => manager!.generate())
     .action('edit', edit, Type.Null(), async (change, { publish }) => {
       await manager!.edit(change)
@@ -119,7 +128,7 @@ export function identityKeyPod(key?: IdentityKey, manager?: KeyManager) {
       return null
     })
     .action('current', Type.Object({
-      handle: Type.String(), chain: Type.String(), address: Type.String(), handoff: Type.String(),
+      handle: Type.String(), chain: Type.String(), address: Type.String(),
     }), () => {
       if (!key) throw Error('Missing identity')
       return key
@@ -165,6 +174,24 @@ export type HistoryReader = (after: number) => Promise<Static<typeof historyWind
 export function historyPod(read?: HistoryReader) {
   return Nano.create('mychain.IdentityHistory')
     .action('window', Type.Integer({ minimum: 0 }), historyWindow, after => read!(after))
+}
+
+// Only the selection lives in Nano. Both panels read the same chain directory.
+export function keyFilterPod(manage?: () => void) {
+  return Nano.create('mychain.KeyFilter')
+    .state(() => ({ address: '' }))
+    .emit('changed', Type.Null())
+    .action('selected', Type.String(), ({ state }) => state.address)
+    .action('select', Type.String(), Type.Null(), async (address, { state, publish }) => {
+      state.address = address
+      await publish('changed', null)
+      return null
+    })
+    .action('refresh', Type.Null(), Type.Null(), async (_, { publish }) => {
+      await publish('changed', null)
+      return null
+    })
+    .action('manage', Type.Null(), () => { manage!(); return null })
 }
 
 export function groupManagerPod() {

@@ -1,4 +1,4 @@
-import { ChainAccess, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
+import { chainPermissions, ChainAccess, KeyGroup, hostingAbi, contract, getAddress, zeroAddress, service, deploymentAccess, deploymentSlot, validChainAlias, type verifyInvitation } from '../platform/host'
 import type { MyChains } from './pods'
 
 export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof verifyInvitation>>): MyChains {
@@ -35,20 +35,13 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
     }
     const chain = await service.connectChain({ base, account, fetch: local ? grant!.request : window.fetch.bind(window) }, target)
     if (!chain.access) throw Error('ChainAccess is unavailable on this chain.')
-    const acl = { abi: ChainAccess.abi, address: chain.access }
-    const admins = await chain.public.readContract({ ...acl, functionName: 'admins' })
-    return { chain, acl, admins }
+    return chain
   }
   return {
     list, closeAccess,
     async permissions(target) {
       try {
-        const { chain, acl, admins } = await registry(target)
-        const [members, defaults, entries] = await Promise.all([
-          chain.public.readContract({ address: admins, abi: hostingAbi.KeyGroup, functionName: 'members' }),
-          chain.public.readContract({ ...acl, functionName: 'defaults' }),
-          chain.public.readContract({ ...acl, functionName: 'all' }),
-        ])
+        const { admins, members, defaults, entries } = await chainPermissions(await registry(target))
         return { signer: account.address, admins, members: [...members], defaults: [...defaults],
           entries: entries.map(({ name, target, readers, writers }) => ({ name, target, readers, writers })) }
       } catch (e) {
@@ -59,7 +52,8 @@ export function myChains({ access, account, welcome }: Awaited<ReturnType<typeof
     async changeAdmin(target, input, remove) {
       const key = getAddress(input.trim())
       if (key === zeroAddress || key === account.address) throw Error('Choose a different, nonzero wallet address.')
-      const { chain, admins } = await registry(target)
+      const chain = await registry(target)
+      const admins = await chain.public.readContract({ address: chain.access!, abi: ChainAccess.abi, functionName: 'admins' })
       const runtime = await chain.public.getCode({ address: admins })
       if (!runtime || runtime === '0x') throw Error('Missing admin group.')
       const group = await chain.at(contract({ name: 'KeyGroup', ...KeyGroup, abi: hostingAbi.KeyGroup, runtime }), admins)

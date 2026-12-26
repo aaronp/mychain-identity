@@ -5,7 +5,7 @@ import { historyReader } from './history'
 import { myChains } from './my-chains'
 import {
   type HostUI, openWorkspace, selectionPods, temporaryProvider, CHAIN_ID_RE, NodeError, workerJson,
-  welcomeLink, connectionHints, verifyInvitation, notify, chainWorkspace, tutorialStore, openChain,
+  connectionHints, verifyInvitation, notify, chainWorkspace, tutorialStore, openChain,
 } from '../platform/host'
 import { invitation } from './invitation'
 import { participantApp } from './participant'
@@ -88,12 +88,10 @@ async function signIn(secret: string) {
   const workspace = chainWorkspace(tutorialStore, '/app/revm.wasm', openChain, undefined, keys)
   workspace.wallets.initial = { id: address, address, provider: temporaryProvider }
   const ui: HostUI = { notify, signIn: () => location.reload() }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-  const handoff = welcomeLink(base, id, local ? 'http://localhost:5174' : 'https://mychain.dev')
   let profileTx = ''
   const book = entityBook(invitation)
   const app = participantApp(workspace, book, ui, {
-    handle: welcome.handle, chain: welcome.alias || id, address, handoff: handoff.href,
+    handle: welcome.handle, chain: welcome.alias || id, address,
   }, personalProfile(invitation, hash => { profileTx = hash }), myChains(invitation), historyReader(invitation, () => profileTx), keyManager(invitation, book))
   const main = document.querySelector('main')!
   main.hidden = true

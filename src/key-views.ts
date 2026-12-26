@@ -5,7 +5,7 @@ import { parseCard } from './contact-card'
 
 const api = identityKeyPod().interface
 const short = (value: string) => value.slice(0, 8) + '…' + value.slice(-6)
-function button(label: string, click: () => void) {
+export function button(label: string, click: () => void) {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'secondary'
@@ -50,7 +50,7 @@ export const keyStyle = `<style>
   [aria-pressed=true]{background:var(--accent);color:white}
 </style>`
 
-function editor(dialog: HTMLDialogElement, submit: () => Promise<void>, refresh: () => Promise<void>) {
+export function editor(dialog: HTMLDialogElement, submit: () => Promise<void>, refresh?: () => Promise<void>) {
   const form = dialog.querySelector('form')!
   const save = form.querySelector<HTMLButtonElement>('button[type=submit]')!
   const cancel = form.querySelector<HTMLButtonElement>('button[type=button]')!
@@ -64,95 +64,8 @@ function editor(dialog: HTMLDialogElement, submit: () => Promise<void>, refresh:
     error.textContent = ''
     try { await submit(); dialog.close() }
     catch (e) { error.textContent = String(e) }
-    finally { save.disabled = cancel.disabled = false; await refresh() }
+    finally { save.disabled = cancel.disabled = false; await refresh?.() }
   }
-}
-
-export function keyEntries(root: ShadowRoot, { app, runtime, pod }: PodTarget) {
-  const client = app.runtime(runtime).get(api, { pod })
-  const dialog = root.querySelector('dialog')!
-  const field = (id: string) => dialog.querySelector<HTMLInputElement>('#' + id)!
-  const error = root.querySelector('[role=alert]')!
-  let current: KeyEntry | undefined
-  const edit = (entry?: KeyEntry, generated = false) => {
-    current = generated ? undefined : entry
-    dialog.querySelector('h2')!.textContent = current ? 'Edit key' : 'Add key'
-    field('label').value = entry?.name ?? ''
-    field('wallet').value = entry?.walletId ?? ''
-    field('material').value = entry ? (entry.publicKey === '0x' ? entry.key : entry.publicKey) : ''
-    field('material').readOnly = !!entry
-    dialog.querySelector('[role=alert]')!.textContent = ''
-    dialog.showModal()
-  }
-  const load = async () => {
-    try {
-      const { keys } = await client.list()
-      const local = root.querySelector('#local')!
-      local.replaceChildren()
-      const verify = async (key: string, saved: boolean) => {
-        error.textContent = ''
-        const status = root.querySelector('[role=status]')!
-        status.textContent = ''
-        try {
-          const result = await client.passkey(key)
-          if (saved) status.textContent = 'Unlocked and verified ' + result.key
-          else edit(result, true)
-        } catch (e) { error.textContent = String(e) }
-      }
-      const held = await client.local().catch(() => [] as string[])
-      for (const address of held.filter(a => !keys.some(k => k.key === a))) {
-        const item = document.createElement('article')
-        item.append('Browser key · ' + short(address) + ' ', button('Register key', () => verify(address, false)))
-        local.append(item)
-      }
-      const body = root.querySelector('tbody')!
-      body.replaceChildren()
-      for (const entry of keys) {
-        const info = document.createElement('div')
-        info.append(entry.name)
-        const code = document.createElement('code')
-        code.textContent = entry.key
-        info.append(code)
-        if (entry.publicKey !== '0x') {
-          const details = document.createElement('details')
-          const summary = document.createElement('summary')
-          summary.textContent = 'Public key'
-          details.append(summary, entry.publicKey)
-          info.append(details)
-        }
-        const actions = document.createElement('div')
-        actions.className = 'chips'
-        actions.append(button('Edit', () => edit(entry)), button('Remove', async () => {
-          error.textContent = ''
-          try { await client.edit({ action: 'remove', key: entry.key }); await load() }
-          catch (e) { error.textContent = String(e) }
-        }))
-        if (held.includes(entry.key)) actions.append(button('Verify passkey', () => verify(entry.key, true)))
-        row(body, info, entry.walletId || '—', actions)
-      }
-      root.querySelector<HTMLElement>('#empty')!.hidden = !!keys.length
-    } catch (e) { error.textContent = String(e) }
-  }
-  root.querySelector<HTMLButtonElement>('#register')!.onclick = () => edit()
-  root.querySelector<HTMLButtonElement>('#generate')!.onclick = async () => {
-    error.textContent = ''
-    try { edit(await client.generate(), true) } catch (e) { error.textContent = String(e) }
-  }
-  const passkey = root.querySelector<HTMLButtonElement>('#passkey')!
-  passkey.onclick = async () => {
-    error.textContent = ''
-    passkey.disabled = true
-    try { edit(await client.passkey(''), true) }
-    catch (e) { error.textContent = String(e) }
-    finally { passkey.disabled = false; await load() }
-  }
-  editor(dialog, async () => {
-    const value = field('material').value.trim()
-    const entry = { name: field('label').value, walletId: field('wallet').value, key: current?.key ?? value,
-      publicKey: current?.publicKey ?? (value.length === 132 ? value : '0x') }
-    await client.edit({ action: 'save', entry, update: !!current })
-  }, load)
-  return load
 }
 
 customElements.define('identity-directory', class extends Panel {
@@ -176,7 +89,7 @@ customElements.define('identity-directory', class extends Panel {
       </section>
       <section>
       <header><h2>Key groups</h2><button id="add">Add group</button></header>
-      <p>Choose individual addresses. These stay fixed when a contact changes keys.</p>
+      <p>Named groups keep the addresses you choose. Manage chain administrators in My chains.</p>
 
       <table><thead><tr><th>Group</th><th>Members</th><th>Profile</th><th></th></tr></thead><tbody></tbody></table>
       <small id="noKeys" hidden>No explicit groups yet.</small></section>
@@ -208,7 +121,7 @@ customElements.define('identity-directory', class extends Panel {
     const error = this.el('[role=alert]')
     type Group = KeyDirectory['groups'][number]
     let target: Group | undefined
-    let directory: KeyDirectory = { keys: [], groups: [] }
+    let directory: KeyDirectory = { rootAvailable: false, keys: [], groups: [] }
     let revision = 0
     let generation = 0
     const open = async (group?: Group) => {
@@ -238,7 +151,7 @@ customElements.define('identity-directory', class extends Panel {
         input.type = group ? 'radio' : 'checkbox'
         input.name = 'member'
         input.value = key.key
-        input.disabled = !!group?.members.includes(key.key)
+        input.disabled = !!group?.members?.includes(key.key)
         const title = document.createElement('span')
         title.textContent = key.name + ' ' + key.walletId + (input.disabled ? ' · Already added' : '')
         const code = document.createElement('code')
@@ -306,7 +219,7 @@ customElements.define('identity-directory', class extends Panel {
       error.textContent = ''
       const [data, network, associations] = await Promise.all([client.list(), contacts.list(), client.associations()])
       const published = await client.published([
-        ...data.groups.map(g => ({ kind: 'explicit' as const, name: g.name })),
+        ...data.groups.filter(g => g.kind === 'explicit').map(g => ({ kind: 'explicit' as const, name: g.name })),
         ...associations.sets.map(g => ({ kind: 'entity' as const, name: g.name })),
       ])
       if (ticket !== revision) return
@@ -319,10 +232,9 @@ customElements.define('identity-directory', class extends Panel {
       const sets = this.el('#sets')
       sets.replaceChildren()
       const assigned = new Map(associations.bindings.map(b => [b.entity, b.keys]))
-      const resolved = (entities: string[]) => [...new Set(entities.flatMap(id => assigned.get(id) ?? []))]
-      const renderKeys = (container: HTMLElement, entities: string[]) => {
+      const renderKeys = (container: HTMLElement, members: string[]) => {
         container.replaceChildren()
-        for (const key of resolved(entities)) {
+        for (const key of members) {
           const chip = button(display(key), () => { chip.textContent = chip.textContent === key ? display(key) : key })
           chip.title = key
           container.append(chip)
@@ -345,9 +257,11 @@ customElements.define('identity-directory', class extends Panel {
           const ids = selected()
           for (const option of Array.from(options.children) as HTMLElement[])
             option.hidden = !option.textContent?.toLowerCase().includes(find.value.trim().toLowerCase())
-          renderKeys(this.el('#entities .chips'), ids)
+          // Only an unsaved selection needs a local preview.
+          const draft = [...new Set(ids.flatMap(id => assigned.get(id) ?? []))]
+          renderKeys(this.el('#entities .chips'), draft)
           const missing = ids.filter(id => !assigned.get(id)?.length).length
-          this.el('#preview').textContent = ids.length + ' selected · ' + resolved(ids).length + ' distinct keys' +
+          this.el('#preview').textContent = ids.length + ' selected · ' + draft.length + ' distinct keys' +
             (missing ? ' · ' + missing + ' without keys' : '')
         }
         for (const person of network.contacts) {
@@ -377,7 +291,7 @@ customElements.define('identity-directory', class extends Panel {
       for (const set of associations.sets) {
         const keys = document.createElement('div')
         keys.className = 'chips'
-        renderKeys(keys, set.entities)
+        renderKeys(keys, set.members)
         const actions = document.createElement('div')
         actions.className = 'chips'
         const url = published.find(p => p.kind === 'entity' && p.name === set.name)?.url
@@ -387,7 +301,7 @@ customElements.define('identity-directory', class extends Panel {
           catch (e) { error.textContent = String(e) }
         }))
         row(sets, set.name, set.entities.map(id => network.contacts.find(c => c.entity === id)?.name ?? 'Removed contact').join(', '), keys,
-          profile({ kind: 'entity', name: set.name }, resolved(set.entities), data.keys, url), actions)
+          profile({ kind: 'entity', name: set.name }, url), actions)
       }
       for (const g of data.groups) {
         const title = document.createElement('details')
@@ -395,13 +309,20 @@ customElements.define('identity-directory', class extends Panel {
         summary.textContent = g.name
         title.append(summary, g.address)
         const chips = document.createElement('div')
+        if (g.kind !== 'explicit' || !g.members || g.everyone) {
+          if (g.everyone) chips.append('Everyone')
+          else if (!g.members) chips.append('Member list unavailable')
+          else renderKeys(chips, g.members)
+          row(body, title, chips, '—', g.kind === 'admins' ? 'Manage in My chains' : 'Chain Access')
+          continue
+        }
         for (const key of g.members) {
           const entry = document.createElement('div')
           entry.className = 'chips'
           const member = button(display(key), () => { member.textContent = member.textContent === key ? display(key) : key })
           member.title = key
           entry.append(member)
-          if (g.members.length > 1) {
+          if (g.managedByAdmins && g.members.length > 1) {
             const remove = button('×', async () => {
               try { await client.edit({ action: 'member', name: g.name, address: g.address, key, remove: true }); await load() }
               catch (e) { error.textContent = String(e) }
@@ -412,7 +333,8 @@ customElements.define('identity-directory', class extends Panel {
           chips.append(entry)
         }
         const url = published.find(p => p.kind === 'explicit' && p.name === g.name)?.url
-        row(body, title, chips, profile({ kind: 'explicit', name: g.name }, g.members, data.keys, url), button('Add member', () => open(g)))
+        row(body, title, chips, profile({ kind: 'explicit', name: g.name }, url),
+          g.managedByAdmins ? button('Add member', () => open(g)) : 'Managed elsewhere')
       }
     }
     editor(dialog, async () => {

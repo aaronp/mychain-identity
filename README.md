@@ -70,12 +70,13 @@ origin. A custom listener needs both app origins in `D8A_APP_ORIGIN`.
 5. Open the profile menu and select **Sign out** to end the session.
    Reopen the link and enter the code to sign back in.
 
-The footer’s **Update your key** link opens **Keys**. Check the
-signing address before continuing to the MyChain wallet replacement flow.
-For local testing, run `make app OPEN=0` on port 5174. Only the chain URL
-and invitation flag pass to MyChain. Enter the code again there. After
-replacement, use the personal wallet in MyChain. The seed will no longer
-open Identity, and existing Contacts do not transfer to the new key.
+The footer’s **Manage keys** link opens **Keys**. The signed welcome request
+returns the current signer’s KeyEntries record from the service root after
+verifying the reservation and Entity membership. Keys, Groups and Contacts
+share the SDK directory. **Edit → Save to personal chain** explicitly registers the
+key in the personal directory. Its label then takes precedence. Removing the
+personal entry reveals the root entry again and leaves membership unchanged.
+Group profiles publish public key material only from the personal directory.
 
 The app accepts `chainURL` at both `/` and `/app/`. It accepts permanent
 `/chains/<id>` URLs and resolves `/c/<alias>` after submission. New invitations
@@ -212,12 +213,27 @@ platform root to test onboarding and the workspace against a local host.
 
 ## Keys and groups
 
-**Keys → Add key** saves an existing address or uncompressed public key.
-Use **Generate key** for a new account with 12 recovery words. Store the
+**Keys** has two Nano panels. Choose a group in **Key groups** to filter
+the entries or **All keys** to clear the selection. **Manage** opens Groups.
+Keys, Groups and Chain Access use the SDK’s group inventory. It combines
+ChainAccess roles and registered key groups with named `groups/` contracts,
+once per address. A key can be a member without a directory entry.
+Change `admins` through **My chains → Chain Access**. The ordinary group
+editor and publication controls apply only to named personal groups.
+Expand either value in a row to see the full public key or Ethereum address.
+The copy buttons always copy the complete value. **Edit** changes the name
+and wallet ID in place. **Remove** deletes only the personal entry.
+
+**Add** accepts an existing address or uncompressed public key. Its arrow
+opens three more options. **From seed** uses the disposable development
+seed format from `d8a init`. The host derives the key and sends only public
+material to Nano. Anyone with the seed can sign.
+
+Use **Generate** for a new account with 12 recovery words. Store the
 words securely before continuing. Only public material goes into the
 directory. Restore the first Ethereum account in a compatible wallet to sign.
 
-**Use passkey** creates a signing key in this browser’s encrypted vault.
+**Passkey** creates a signing key in this browser’s encrypted vault.
 The passkey unlocks that vault. It cannot restore deleted browser data.
 Use **Verify passkey** to check that you can still unlock a saved key.
 After cancelling registration you can use **Register key** on the browser

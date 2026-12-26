@@ -1,66 +1,15 @@
-import { keyEntries, keyStyle } from './key-views'
+import './key-entries'
 import 'visual-icons/elements'
 import './chains-view'
 import './explorer-view'
 import './identity-contacts'
 import { AvatarInput, avatarSource, type PodTarget, tablePanel, Panel, style } from '../platform/views'
-import { identityKeyPod, personalProfilePod } from './pods'
+import { personalProfilePod } from './pods'
 
 customElements.define('identity-permissions', tablePanel('Permissions', 'Chain Access',
   'Select a group to see which keys can read, write or deploy on your chain.'))
 customElements.define('identity-groups', tablePanel('Groups', 'Key groups',
-  'Select a group to see its permissions. Manage memberships in Groups.', { rowKind: 'group' }))
-const keyApi = identityKeyPod().interface
-customElements.define('identity-key', class extends Panel {
-  bind({ app, runtime, pod }: PodTarget) {
-    const client = app.runtime(runtime).get(keyApi, { pod })
-    this.root.innerHTML = style + keyStyle + `<style>
-      code{margin-top:6px;font-size:13px}
-      a{display:inline-block;padding:11px 16px;border-radius:10px;background:#096454;color:white;text-decoration:none;font-weight:600}
-    </style><main>
-      <h1>Keys</h1>
-      <p id="identity"></p>
-      <section>
-        <header><h2>Key entries</h2><div class="chips">
-          <button class="secondary" id="register">Add key</button><button id="generate">Generate key</button><button id="passkey">Use passkey</button>
-        </div></header>
-        <p>Generate a key with 12 recovery words, or protect a browser key with a passkey. Clearing site data removes browser keys.</p>
-        <p>Chain readers can see names and wallet IDs. Entries do not grant access.</p>
-        <p role="alert"></p>
-        <table><thead><tr><th>Key</th><th>Wallet ID</th><th></th></tr></thead><tbody></tbody></table>
-        <div id="local"></div><p role="status"></p>
-        <p id="empty" hidden>No saved keys yet.</p>
-      </section>
-      <dialog aria-labelledby="editor"><form>
-        <h2 id="editor"></h2>
-        <label>Key name<input type="text" id="label" required maxlength="64"></label>
-        <label>Wallet ID<input type="text" id="wallet" maxlength="128"></label>
-        <label>Signing address or public key<input type="text" id="material" required autocomplete="off" spellcheck="false"></label>
-        <small>Use a 0x address or an uncompressed 0x04 public key. Never enter a private key.</small>
-        <p role="alert"></p>
-        <footer><button type="button" class="secondary">Cancel</button><button type="submit">Save key</button></footer>
-      </form></dialog>
-      <section><h2>Seed wallet</h2>
-        <p>Anyone with your invitation and access code can use this key.</p>
-        <small>Signing address</small><code id="signer"></code>
-      </section>
-      <h2>Switch to a personal wallet</h2>
-      <p>In MyChain, enter your access code again, choose your wallet and select <b>Replace shared key</b>.</p>
-      <p>After replacement, your code will stop working here. Use your personal wallet in MyChain.
-        Existing Contacts stay tied to the old key. Save any names you need before switching.</p>
-      <a target="_blank" rel="noopener noreferrer">Continue to MyChain ↗</a>
-    </main>`
-    const load = keyEntries(this.root, { app, runtime, pod })
-    return { async *changed() {}, update: async () => {
-      const key = await client.current()
-      this.el('#identity').textContent = '@' + key.handle + ' · ' + key.chain
-      this.el('#signer').textContent = key.address
-      this.el<HTMLAnchorElement>('a').href = key.handoff
-      await load()
-    } }
-  }
-})
-
+  'Select a group to see its permissions. Manage admins in My chains and named groups in Groups.', { rowKind: 'group' }))
 
 // AvatarInput commits every completed upload, capture, URL or removal through value.
 // Loading a saved photo must never start another write.
@@ -96,9 +45,9 @@ customElements.define('identity-profile', class extends Panel {
       #handle{font-size:14px;color:light-dark(#43615c,#adcfc8)}
       #portrait,visual-circle{border-radius:50%;border:2px solid var(--line);width:62px;height:62px;object-fit:cover;display:flex;overflow:hidden}
       #edit-photo{position:relative;padding:0;border:0;border-radius:50%;background:transparent;color:CanvasText}
-      #edit-photo svg{position:absolute;bottom:0;right:0;padding:5px;border-radius:50%;background:var(--accent);color:white;border:2px solid Canvas;opacity:0}
-      #edit-photo:is(:hover,:focus-visible,[aria-expanded=true]) svg{opacity:1}
-      @media(hover:none),(pointer:coarse){#edit-photo svg{opacity:1}}
+      #edit-photo > svg{position:absolute;bottom:0;right:0;padding:5px;border-radius:50%;background:var(--accent);color:white;border:2px solid Canvas;opacity:0}
+      #edit-photo:is(:hover,:focus-visible,[aria-expanded=true]) > svg{opacity:1}
+      @media(hover:none),(pointer:coarse){#edit-photo > svg{opacity:1}}
       #photo{padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
       .key{padding:12px;background:var(--soft);border:1px solid var(--line);border-radius:9px}
       visual-key{display:flex}.key div{min-width:0;flex:1}

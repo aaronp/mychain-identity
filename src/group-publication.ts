@@ -1,5 +1,5 @@
 import type { PodTarget } from '../platform/views'
-import { identityKeyPod, type GroupRef, type KeyEntry } from './pods'
+import { identityKeyPod, type GroupRef } from './pods'
 
 export const publicationDialog = `<style>
   #publication textarea{width:100%;resize:vertical;display:block;padding:10px 14px;border-radius:10px;
@@ -17,7 +17,7 @@ export const publicationDialog = `<style>
   <label>Public description<textarea rows="3" maxlength="320" placeholder="What is this group for?"></textarea></label>
   <aside>
     <strong>Anyone with the link can read this profile</strong>
-    <p>The keys link shows current and future signing addresses and any public keys saved for them.
+    <p>The keys link shows current and future signing addresses and any public keys saved on this personal chain.
       Contact cards, key labels and wallet IDs stay private.</p>
     <details><summary></summary><div></div></details>
   </aside>
@@ -48,7 +48,7 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
   const error = form.querySelector('[role=alert]')!
   cancel.onclick = () => dialog.close()
   dialog.oncancel = event => { if (form.inert) event.preventDefault() }
-  const open = async (group: GroupRef, addresses: string[], entries: KeyEntry[]) => {
+  const open = async (group: GroupRef) => {
     const state = await client.profile(group)
     error.textContent = ''
     form.querySelector('h2')!.textContent = state.published ? 'Public group profile' : 'Publish group'
@@ -84,13 +84,12 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
         links.append(row)
       }
     }
-    form.querySelector('summary')!.textContent = addresses.length + ' signing ' + (addresses.length === 1 ? 'address' : 'addresses')
+    form.querySelector('summary')!.textContent = state.keys.length + ' signing ' + (state.keys.length === 1 ? 'address' : 'addresses')
     const preview = form.querySelector('details div')!
     preview.replaceChildren()
-    for (const address of addresses) {
+    for (const { address, publicKey } of state.keys) {
       const item = document.createElement('code')
-      const material = entries.find(k => k.key === address)?.publicKey
-      item.textContent = address + (material && material !== '0x' ? ' · public key available' : ' · address only')
+      item.textContent = address + (publicKey !== '0x' ? ' · public key available' : ' · address only')
       preview.append(item)
     }
     const save = async (remove: boolean) => {
@@ -109,7 +108,7 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
     withdraw.onclick = () => save(true)
     dialog.showModal()
   }
-  return (group: GroupRef, addresses: string[], entries: KeyEntry[], url?: string) => {
+  return (group: GroupRef, url?: string) => {
     const controls = document.createElement('div')
     controls.className = 'chips'
     if (url) controls.append(link(url + '/profile.json', 'Public ↗'))
@@ -119,7 +118,7 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
     edit.textContent = url ? 'Manage profile' : 'Publish'
     edit.onclick = async () => {
       edit.disabled = true
-      try { await open(group, addresses, entries) }
+      try { await open(group) }
       catch (e) { root.querySelector('main > [role=alert]')!.textContent = String(e) }
       finally { edit.disabled = false }
     }

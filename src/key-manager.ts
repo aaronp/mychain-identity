@@ -1,5 +1,5 @@
 import { GroupProfile, EntityGroups, IndexedDbKeyPersistence, KeyVault, UnlockProvider, english, generateMnemonic, mnemonicToAccount, getAddress, keyDirectory, signingAddress,
-  service, workerJson, type verifyInvitation } from '../platform/host'
+  requestSeed, simpleWalletKey, privateKeyToAccount, service, workerJson, type verifyInvitation } from '../platform/host'
 import { parseCard } from './contact-card'
 import type { AddressBook, KeyManager } from './pods'
 
@@ -39,9 +39,20 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
   window.addEventListener('pagehide', () => vault.lock(), { once: true })
   return {
     generate,
+    async fromSeed() {
+      if (!window.isSecureContext || document.querySelector('dialog[open]')) throw Error('Open Identity securely and close other dialogs.')
+      const signer = privateKeyToAccount(await simpleWalletKey(await requestSeed()))
+      return { key: signer.address, publicKey: signer.publicKey, name: '', walletId: '' }
+    },
     published: async refs => GroupProfile.published(await connect(), refs, prefix),
-    profile: async ref => GroupProfile.read(await connect(), ref, prefix),
-    associations: async () => EntityGroups.read(await connect()),
+    profile: async ref => GroupProfile.preview(await connect(), ref, prefix),
+    async associations() {
+      const chain = await connect()
+      const { bindings, sets } = await EntityGroups.read(chain)
+      return { bindings, sets: await Promise.all(sets.map(async set => ({
+        ...set, members: await EntityGroups.keys(chain, set.name),
+      }))) }
+    },
     local: () => vault.list(),
     async passkey(key) {
       if (!window.isSecureContext) throw Error('Open Identity securely to use passkeys.')
@@ -54,7 +65,12 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
         }))
       } finally { vault.lock() }
     },
-    list: async () => (await open()).list(),
+    async list() {
+      const [dir, current] = await Promise.all([open(), access.welcome(welcome.id)])
+      if (current.entity !== welcome.entity || current.keys !== welcome.keys) throw Error('Identity changed. Sign in again.')
+      const directory = await dir.listForIdentity(current.entry ?? null)
+      return { ...directory, rootAvailable: current.entry !== undefined }
+    },
     async resolve(entity) {
       const contact = (await book.list()).contacts.find(c => c.entity === entity)
       if (!contact) throw Error('Refresh your contacts.')
@@ -70,7 +86,8 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
       })
     },
     async edit(change) {
-      const dir = await open()
+      const chain = await connect()
+      const dir = keyDirectory(chain)
       const confirmWrite = (text: string) => {
         if (!confirm(text + '\n' + welcome.uri)) throw Error('Cancelled.')
       }
@@ -81,7 +98,7 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           confirmWrite(card ? 'Publish ' + kind + ' “' + group.name + '” as “' + card.name + '”?\n' + card.description +
             '\nAnyone can see the profile, current and future signing addresses and their registered public keys.' :
             'Withdraw the public profile and keys for ' + kind + ' “' + group.name + '”?')
-          await GroupProfile.save(await connect(), group, revision, card, prefix)
+          await GroupProfile.save(chain, group, revision, card, prefix)
           break
         }
         case 'assign': {
@@ -90,42 +107,43 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           const addresses = change.keys.map(signingAddress)
           confirmWrite('Replace signing addresses for ' + contact.name + '?\n' + contact.entity + '\n' +
             (addresses.join('\n') || 'Clear all keys') + '\nEvery entity group containing this contact will change, including public groups.')
-          await EntityGroups.assign(await connect(), getAddress(contact.entity), addresses)
+          await EntityGroups.assign(chain, getAddress(contact.entity), addresses)
           break
         }
         case 'entities': {
           const ids = change.entities.map(id => getAddress(id))
           const { contacts } = await book.list()
           const names = ids.map(id => (contacts.find(c => c.entity === id)?.name || 'Unknown') + ' · ' + id)
-          const published = !change.create && (await GroupProfile.read(await connect(), { kind: 'entity', name: change.name }, prefix)).published
+          const published = !change.create && (await GroupProfile.read(chain, { kind: 'entity', name: change.name }, prefix)).published
           confirmWrite('Save entity group ' + change.name + '?\n' + names.join('\n') +
             (published ? '\nThis updates the public signing keys immediately.' : ''))
-          await EntityGroups.save(await connect(), change.name, ids, change.create)
+          await EntityGroups.save(chain, change.name, ids, change.create)
           break
         }
         case 'deleteGroup':
           confirmWrite('Delete entity group ' + change.name + '?')
-          await EntityGroups.remove(await connect(), change.name)
+          await EntityGroups.remove(chain, change.name)
           break
         case 'create':
           confirmWrite('Create group ' + change.name + ' with these signing addresses?\n' + change.members.map(signingAddress).join('\n'))
           await dir.create(change.name, change.members)
           break
         case 'member': {
-          const published = (await GroupProfile.read(await connect(), { kind: 'explicit', name: change.name }, prefix)).published
+          const published = (await GroupProfile.read(chain, { kind: 'explicit', name: change.name }, prefix)).published
           confirmWrite((change.remove ? 'Remove from ' : 'Add to ') + change.name + '?\n' + signingAddress(change.key) + '\nGroup ' + change.address +
             (published ? '\nThis updates the public signing keys immediately.' : ''))
           await dir.change(change.name, getAddress(change.address), change.key, change.remove)
           break
         }
         case 'remove':
-          confirmWrite('Remove the directory entry only?\n' + change.key)
+          confirmWrite('Remove the directory entry? Membership stays the same. Public group profiles will lose any public key stored here.\n' + change.key)
           await dir.remove(getAddress(change.key))
           break
         case 'save': {
           const { entry } = change
           const key = signingAddress(entry.key)
-          confirmWrite('Save key metadata on this chain?\n' + entry.name + '\n' + key + '\n' + entry.walletId)
+          confirmWrite('Save key metadata on this chain?\n' + entry.name + '\n' + key + '\n' + entry.walletId +
+            (!change.update && entry.publicKey !== '0x' ? '\nPublic groups containing this address will also show its public key.' : ''))
           await dir.save({ ...entry, key, publicKey: entry.publicKey as `0x${string}` }, change.update)
         }
       }
