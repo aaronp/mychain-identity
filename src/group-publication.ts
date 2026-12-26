@@ -58,7 +58,7 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
     const state = await client.profile(group)
     error.textContent = ''
     form.querySelector('h2')!.textContent = state.published ? 'Public group profile' : 'Publish group'
-    form.querySelector('#subject')!.textContent = (group.kind === 'entity' ? 'Entity group · ' : 'Key group · ') + group.name
+    form.querySelector('#subject')!.textContent = 'Key group · ' + group.name
     name.value = state.name
     description.value = state.description
     withdraw.hidden = !state.published
@@ -66,7 +66,6 @@ export function publicationControls(root: ShadowRoot, { app, runtime }: PodTarge
     submit.textContent = action
     const share = form.querySelector('select')!
     share.value = state.disclose
-    share.disabled = state.legacy
     share.options[1]!.disabled = !state.available
     share.options[2]!.disabled = !state.available || !state.hasDirectory
     const links = form.querySelector('#links')!

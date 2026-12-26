@@ -48,13 +48,7 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
     },
     published: async refs => GroupProfile.published(await connect(), refs, prefix),
     profile: async ref => GroupProfile.preview(await connect(), ref, prefix),
-    async associations() {
-      const chain = await connect()
-      const { bindings, sets } = await EntityGroups.read(chain)
-      return { bindings, sets: await Promise.all(sets.map(async set => ({
-        ...set, members: await EntityGroups.keys(chain, set.name),
-      }))) }
-    },
+    associations: async () => EntityGroups.read(await connect()),
     local: () => vault.list(),
     async passkey(key) {
       if (!window.isSecureContext) throw Error('Open Identity securely to use passkeys.')
@@ -104,7 +98,7 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
       switch (change.action) {
         case 'publish': {
           const { group, revision, card } = change
-          const kind = group.kind === 'entity' ? 'entity group' : 'key group'
+          const kind = 'key group'
           confirmWrite(card ? 'Publish ' + kind + ' “' + group.name + '” as “' + card.name + '”?\n' + card.description +
             (card.disclose === 'metadata' ? '\nOnly the display name and description will be public.' :
               '\nAnyone can see current and future signing addresses' +
@@ -120,7 +114,7 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           const { profileURL } = parseCard(contact.details)
           confirmWrite('Replace signing addresses for ' + contact.name + '?\n' + contact.entity + '\n' +
             (profileURL ? profileURL + '\n' : '') + 'These addresses stay fixed until you change them.\n' +
-            (addresses.join('\n') || 'Clear all keys') + '\nEvery entity group containing this contact will change, including public groups.')
+            (addresses.join('\n') || 'Clear all keys') + '\nThis only updates your local contact lists.')
           await EntityGroups.assign(chain, getAddress(contact.entity), addresses)
           break
         }
@@ -128,14 +122,12 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
           const ids = change.entities.map(id => getAddress(id))
           const { contacts } = await book.list()
           const names = ids.map(id => (contacts.find(c => c.entity === id)?.name || 'Unknown') + ' · ' + id)
-          const published = !change.create && (await GroupProfile.read(chain, { kind: 'entity', name: change.name }, prefix)).published
-          confirmWrite('Save entity group ' + change.name + '?\n' + names.join('\n') +
-            (published ? '\nThis updates the public signing keys immediately.' : ''))
+          confirmWrite('Save contact list ' + change.name + '?\n' + names.join('\n'))
           await EntityGroups.save(chain, change.name, ids, change.create)
           break
         }
         case 'deleteGroup':
-          confirmWrite('Delete entity group ' + change.name + '?')
+          confirmWrite('Delete contact list ' + change.name + '?')
           await EntityGroups.remove(chain, change.name)
           break
         case 'create':

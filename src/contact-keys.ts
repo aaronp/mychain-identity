@@ -10,7 +10,7 @@ export function contactKeys({ app, runtime }: PodTarget, root: HTMLElement) {
     root.replaceChildren(panel)
     if (!person) return
     panel.innerHTML = `<h2>Signing keys</h2>
-      <p>Assigning an address updates this contact’s entity groups. It stays fixed even if the contact changes keys.</p>
+      <p>Assigning an address updates this contact’s contact lists. It stays fixed even if the contact changes keys.</p>
       <div class="assigned"></div>
       <label>Saved key<select disabled><option>Loading…</option></select></label>
       <label>Other address or public key<input type="text" autocomplete="off" placeholder="0x…"></label>

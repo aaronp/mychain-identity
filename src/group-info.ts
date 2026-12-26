@@ -33,7 +33,7 @@ export function groupDetails(name: string, address: string, origin: GroupOrigin)
     else for (const source of origin.sources) {
       const state = source.active === null ? 'Status unavailable' : source.active ? 'Active' : 'Inactive'
       line(state + ' · Entity ' + source.entity)
-      line('Signing group ' + source.group)
+      line((source.role ? 'Pinned role ' + source.role + ' · ' : 'Signing group ') + source.group)
     }
   }
   return details

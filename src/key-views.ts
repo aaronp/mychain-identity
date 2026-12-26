@@ -85,10 +85,10 @@ customElements.define('identity-directory', class extends Panel {
     </style><main>
       <h1>Groups</h1><p>Organize signing keys on your identity chain. Creating a group grants no permissions.</p>
       <p role="alert"></p>
-      <section><header><h2>Entity groups</h2><button id="newSet">Add entity group</button></header>
-        <p>These sets use the addresses you assign locally. Editing a contact’s notes or remote profile won’t change membership.</p>
-        <table><thead><tr><th>Group</th><th>Contacts</th><th>Assigned keys</th><th>Profile</th><th></th></tr></thead><tbody id="sets"></tbody></table>
-        <small id="noSets" hidden>No entity groups yet. Assign keys to contacts in Profile &amp; keys.</small>
+      <section><header><h2>Contact lists</h2><button id="newSet">Add contact list</button></header>
+        <p>Contact lists are private to this chain. Only key groups can grant access or publish a team profile.</p>
+        <table><thead><tr><th>Group</th><th>Contacts</th><th>Assigned keys</th><th></th></tr></thead><tbody id="sets"></tbody></table>
+        <small id="noSets" hidden>No contact lists yet. Assign keys to contacts in Profile &amp; keys.</small>
       </section>
       <section>
       <header><h2>Key groups</h2><button id="add">Add group</button></header>
@@ -99,7 +99,7 @@ customElements.define('identity-directory', class extends Panel {
       ${publicationDialog}
       <dialog id="entities" aria-labelledby="setTitle"><form>
         <h2 id="setTitle"></h2>
-        <label>Entity group name<input type="text" required maxlength="40"></label>
+        <label>Contact list name<input type="text" required maxlength="40"></label>
         <label>Search contacts<input type="search" placeholder="Name, nickname or @handle"></label>
         <div class="choices"></div>
         <h3>Assigned addresses</h3><p>These follow your local contact assignments. Remote key changes won’t update this set.</p><div class="chips"></div>
@@ -223,7 +223,6 @@ customElements.define('identity-directory', class extends Panel {
       const [data, network, associations] = await Promise.all([client.list(), contacts.list(), client.associations()])
       const published = await client.published([
         ...data.groups.filter(g => g.kind === 'explicit').map(g => ({ kind: 'explicit' as const, name: g.name })),
-        ...associations.sets.map(g => ({ kind: 'entity' as const, name: g.name })),
       ])
       if (ticket !== revision) return
       directory = data
@@ -250,7 +249,7 @@ customElements.define('identity-directory', class extends Panel {
       const options = this.el('#entities .choices')
       const selected = () => Array.from(options.querySelectorAll<HTMLInputElement>('input:checked'), el => el.value)
       const editSet = (existing?: typeof associations.sets[number]) => {
-        this.el('#setTitle').textContent = existing ? 'Edit entity group' : 'Add entity group'
+        this.el('#setTitle').textContent = existing ? 'Edit contact list' : 'Add contact list'
         this.el('#entities [role=alert]').textContent = ''
         groupName.value = existing?.name ?? ''
         groupName.disabled = !!existing
@@ -297,14 +296,13 @@ customElements.define('identity-directory', class extends Panel {
         renderKeys(keys, set.members)
         const actions = document.createElement('div')
         actions.className = 'chips'
-        const url = published.find(p => p.kind === 'entity' && p.name === set.name)?.url
         actions.append(button('Edit', () => editSet(set)))
-        if (!url) actions.append(button('Delete', async () => {
+        actions.append(button('Delete', async () => {
           try { await client.edit({ action: 'deleteGroup', name: set.name }); await load() }
           catch (e) { error.textContent = String(e) }
         }))
         row(sets, set.name, set.entities.map(id => network.contacts.find(c => c.entity === id)?.name ?? 'Removed contact').join(', '), keys,
-          profile({ kind: 'entity', name: set.name }, url), actions)
+          actions)
       }
       for (const g of data.groups) {
         const title = groupDetails(g.name, g.address, g.origin)
