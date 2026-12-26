@@ -64,7 +64,7 @@ export function keyManager({ welcome, account, access }: Awaited<ReturnType<type
     async list() {
       const [dir, current] = await Promise.all([open(), access.welcome(welcome.id)])
       if (current.entity !== welcome.entity || current.keys !== welcome.keys) throw Error('Identity changed. Sign in again.')
-      const directory = await dir.listForIdentity(current.entry ?? null)
+      const directory = await dir.list(current.entry ?? null)
       return { ...directory, rootAvailable: current.entry !== undefined }
     },
     async resolve(entity) {
